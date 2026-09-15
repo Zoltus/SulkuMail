@@ -1,29 +1,23 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.ktor)
-    alias(libs.plugins.kotlinxSerialization)
-    application
-    alias(libs.plugins.buildConfig)
 }
 
-buildConfig {
-    val properties = Properties()
-    properties.load(project.rootProject.file("local.properties").inputStream())
-    buildConfigField("GOOGLE_API_SECRET", properties.getProperty("GOOGLE_API_SECRET"))
-    buildConfigField("AI_AGENT_URL", properties.getProperty("AI_AGENT_URL"))
-}
-
-group = "fi.sulku.sulkumail"
+group = "fi.sulku.hytale.sulkumail"
 version = "1.0.0"
 application {
-    mainClass.set("fi.sulku.sulkumail.ApplicationKt")
-    applicationDefaultJvmArgs = listOf("-Dio.ktor.development=${extra["io.ktor.development"] ?: "false"}")
+    mainClass = "fi.sulku.hytale.sulkumail.ApplicationKt"
 }
 
 dependencies {
-    implementation(projects.shared)
-    implementation(libs.bundles.common)
-    implementation(libs.bundles.server)
+    api(project(":core"))
+    implementation(libs.logback)
+    implementation(libs.ktor.serverCore)
+    implementation(libs.ktor.serverNetty)
+    testImplementation(libs.ktor.serverTestHost)
+    testImplementation(libs.kotlin.testJunit)
+
+    implementation(libs.ktor.server.content.negotiation)
+    implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(libs.ktor.server.auth.jwt)
 }

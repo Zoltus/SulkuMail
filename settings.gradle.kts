@@ -1,5 +1,4 @@
-rootProject.name = "SulkuMail"
-enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
+rootProject.name = "SulkuMail2026"
 
 pluginManagement {
     repositories {
@@ -15,10 +14,6 @@ pluginManagement {
     }
 }
 
-plugins {
-    id("de.fayard.refreshVersions") version "0.60.5"
-}
-
 dependencyResolutionManagement {
     repositories {
         google {
@@ -32,6 +27,12 @@ dependencyResolutionManagement {
     }
 }
 
-include(":composeApp")
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
+include(":app:androidApp")
+include(":app:desktopApp")
+include(":app:shared")
+include(":core")
 include(":server")
-include(":shared")
