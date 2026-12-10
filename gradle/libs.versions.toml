@@ -1,40 +1,40 @@
 [versions]
-agp = "9.1.1"
-android-compileSdk = "36"
+agp = "9.5.3"
+android-compileSdk = "37"
 android-minSdk = "24"
-android-targetSdk = "36"
+android-targetSdk = "37"
 androidx-activity = "1.13.0"
 androidx-appcompat = "1.8.0" # new features for old android versions
-androidx-core = "1.19.0"
+androidx-core = "1.19.1"
 androidx-espresso = "3.7.0"
 androidx-lifecycle = "2.11.0"
 androidx-testExt = "1.3.0"
-composeMultiplatform = "1.12.0"
+composeMultiplatform = "1.13.0"
 junit = "4.13.2"
-kotlin = "2.4.20"
+kotlin = "2.5.0"
 kotlinx-coroutines = "1.11.0"
-ktor = "3.5.2"
-material3 = "1.11.0-alpha07"
+ktor = "3.6.2"
+material3 = "1.13.0"
 
 # Added
 room = "2.8.5"
-ksp = "2.3.11"
-kotlinx-serialization = "1.11.0"
-coil = "3.6.2"
+ksp = "2.3.15"
+kotlinx-serialization = "1.13.0"
+coil = "3.7.0"
 kotlinx-datetime = "0.8.0"
-androidx-nav3-runtime = "1.2.0-rc01"
-androidx-nav3-ui = "1.2.0-beta01"
-kermit = "2.2.0"
+androidx-nav3-runtime = "1.2.2"
+androidx-nav3-ui = "1.2.0"
+kermit = "2.2.1"
 koin = "4.2.2"
-koin-compiler = "1.2.1"
-ksafe = "3.2.0"
+koin-compiler = "1.2.4"
+ksafe = "3.3.2"
 feather-icons = "1.1.1"
 sqlite = "2.7.1"
 
 # Google auth (Android app shell)
-android-googleid = "1.2.0"
+android-googleid = "1.2.1"
 androidx-credentials = "1.6.0"
-play-services-auth = "21.6.0"
+play-services-auth = "22.0.0"
 
 [libraries]
 # Testing
@@ -79,7 +79,6 @@ koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koin-annotations = { module = "io.insert-koin:koin-annotations", version.ref = "koin" }
 koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koin" }
 koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel", version.ref = "koin" }
-koin-android = { module = "io.insert-koin:koin-android", version.ref = "koin" } # Todo needed?
 # Storage (shared)
 ksafe = { module = "eu.anifantakis:ksafe", version.ref = "ksafe" }
 ksafe-compose = { module = "eu.anifantakis:ksafe-compose", version.ref = "ksafe" }
@@ -115,3 +114,4 @@ kotlinxSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 room = { id = "androidx.room", version.ref = "room" }
 koin-compiler = { id = "io.insert-koin.compiler.plugin", version.ref = "koin-compiler" }
+versions = { id = "com.github.ben-manes.versions", version = "0.67.0" }
