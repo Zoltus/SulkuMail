@@ -18,17 +18,19 @@ import androidx.compose.ui.unit.sp
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Mail
 import compose.icons.feathericons.UserPlus
+import fi.sulku.hytale.sulkumail.AccountsViewModel
 import fi.sulku.hytale.sulkumail.components.DeleteButton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
+import org.koin.compose.viewmodel.koinViewModel
 
 @Preview
 @Composable
 fun ManageAccounts(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: AccountsViewModel = koinViewModel(),
 ) {
     //  val authVm = koinViewModel<AuthViewModel>() //todo authviewmodel
     var showDialog by remember { mutableStateOf(false) }
@@ -59,7 +61,7 @@ fun ManageAccounts(
                 Text("Add Account")
             }
         }
-        UsersList()
+        UsersList(viewModel)
     }
 
     if (showDialog) {
@@ -133,18 +135,6 @@ fun EmailProviderDialog(
 }
 
 
-// Todo temp
-@Serializable
-data class Account(val accountInfo: AccountInfo)
-
-@Serializable
-data class AccountInfo(
-    var displayName: String? = null,
-    val name: String,
-    val email: String,
-    val photoUrl: String? = null
-)
-
 // Todo 2 separate for mailprovider and user?
 @Preview
 @Composable
@@ -195,15 +185,9 @@ fun MailRowCard(
 
 @Preview
 @Composable
-fun UsersList() {
+fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
     val scope = rememberCoroutineScope()
-    //val userVm = koinInject<AccountsViewModel>()
-    //  val users by userVm.users.collectAsState(initial = emptyList())
-    //Todo temp
-    val accounts = listOf(
-        Account(AccountInfo(name = "John Doe", email = "test@gmail.com")),
-        Account(AccountInfo(name = "Jane Smith", email = "jane.smith@example.com")),
-    )
+    val accounts by viewModel.users.collectAsState()
 
     Spacer(Modifier.height(16.dp))
     Text(
@@ -215,16 +199,16 @@ fun UsersList() {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(accounts) { user ->
+        items(accounts, key = { it.id }) { user ->
             MailRowCard(
-                text = user.accountInfo.name,
-                secondatyText = user.accountInfo.email,
+                text = user.displayName ?: user.name,
+                secondatyText = user.email,
                 icon = FeatherIcons.Mail,
                 iconDesc = "Account Icon",
-                onClick = { },
+                onClick = { viewModel.selectUser(user) },
                 onDelete = {
                     scope.launch {
-                        //  userVm.removeUser(user) TODO removeUser
+                        viewModel.removeUser(user)
                     }
                 }
             )

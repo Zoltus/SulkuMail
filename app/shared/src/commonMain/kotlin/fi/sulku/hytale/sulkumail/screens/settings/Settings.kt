@@ -16,5 +16,5 @@ fun SettingsScreen(
     viewModel: AccountsViewModel = koinViewModel()
 ) {
     val selectedUser by viewModel.selectedUser.collectAsState()
-    Text("Settings: ${selectedUser?.accountInfo?.name ?: "No user selected"}")
+    Text("Settings: ${selectedUser?.name ?: "No user selected"}", modifier = modifier)
 }

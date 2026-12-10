@@ -68,6 +68,7 @@ kotlin {
             // Room
             implementation(libs.room.runtime)
             implementation(libs.sqlite.bundled)
+            implementation(libs.kotlinx.serialization.json)
 
             // Nav
             implementation(libs.navigation3.ui)
@@ -107,7 +108,6 @@ room {
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 
-    add("kspCommonMainMetadata", libs.room.compiler)
     add("kspAndroid", libs.room.compiler)
     add("kspJvm", libs.room.compiler)
     add("kspIosArm64", libs.room.compiler)

@@ -19,6 +19,7 @@ import fi.sulku.hytale.sulkumail.screens.settings.SettingsScreen
 import fi.sulku.hytale.sulkumail.sidedrawer.SideDrawer
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
+import org.koin.compose.viewmodel.koinViewModel
 
 @Preview
 @Composable
@@ -31,7 +32,10 @@ fun App() {
 
 @Preview
 @Composable
-fun NavigationRoot(modifier: Modifier = Modifier) {
+fun NavigationRoot(
+    modifier: Modifier = Modifier,
+    accountsViewModel: AccountsViewModel = koinViewModel(),
+) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Open)
     val backStack = rememberNavBackStack(
         configuration = SavedStateConfiguration {
@@ -61,10 +65,10 @@ fun NavigationRoot(modifier: Modifier = Modifier) {
             ),
             entryProvider = { key ->
                 when (key) {
-                    is Route.Settings -> NavEntry(key) { SettingsScreen() }
-                    is Route.ManageAccounts -> NavEntry(key) { ManageAccounts() }
-                    is Route.MailEditor -> NavEntry(key) { ManageAccounts()/*MailEditorScreen()*/ }
-                    is Route.MailRoute -> NavEntry(key) { ManageAccounts()/*MailScreen() */ }
+                    is Route.Settings -> NavEntry(key) { SettingsScreen(viewModel = accountsViewModel) }
+                    is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
+                    is Route.MailEditor -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailEditorScreen()*/ }
+                    is Route.MailRoute -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailScreen() */ }
                     else -> error("Unknown route: $key")
                 }
             }
