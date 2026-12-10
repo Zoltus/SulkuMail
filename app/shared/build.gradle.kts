@@ -48,7 +48,6 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            api(project(":core"))
             // From Template
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
