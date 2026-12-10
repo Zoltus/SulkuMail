@@ -12,7 +12,6 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
-import fi.sulku.hytale.sulkumail.di.initKoin
 import fi.sulku.hytale.sulkumail.navigation.Route
 import fi.sulku.hytale.sulkumail.screens.manage_accounts.ManageAccounts
 import fi.sulku.hytale.sulkumail.screens.settings.SettingsScreen
@@ -24,7 +23,6 @@ import org.koin.compose.viewmodel.koinViewModel
 @Preview
 @Composable
 fun App() {
-    initKoin()
     MaterialTheme {
         NavigationRoot()
     }
