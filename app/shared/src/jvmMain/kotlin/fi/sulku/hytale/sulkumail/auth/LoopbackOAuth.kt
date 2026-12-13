@@ -9,6 +9,8 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.parameters
 import io.ktor.http.parseQueryString
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -44,7 +46,10 @@ internal class TokenResponse(
  * Desktop sign-in (RFC 8252): opens the system browser, receives the redirect on a one-shot local
  * server and exchanges the code for tokens. Returns null if the user declines.
  */
-internal suspend fun HttpClient.browserSignIn(client: OAuthClient): TokenResponse? {
+internal suspend fun HttpClient.browserSignIn(client: OAuthClient): TokenResponse? =
+    withContext(Dispatchers.IO) { loopbackSignIn(client) }
+
+private suspend fun HttpClient.loopbackSignIn(client: OAuthClient): TokenResponse? {
     // PKCE: only this process knows the verifier, so an intercepted code is useless to anyone else.
     val verifier = randomUrlSafe(64)
     val challenge = base64Url.encode(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
