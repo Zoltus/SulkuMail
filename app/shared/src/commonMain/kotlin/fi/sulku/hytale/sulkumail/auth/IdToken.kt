@@ -26,8 +26,8 @@ private val json = Json { ignoreUnknownKeys = true }
  * so its signature isn't checked.
  */
 fun userFromIdToken(provider: MailProvider, idToken: String): User {
-    val payload = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
-        .decode(idToken.split('.')[1])
+    val encoded = idToken.split('.').getOrNull(1) ?: error("The sign-in response had a malformed ID token")
+    val payload = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL).decode(encoded)
     val claims = json.decodeFromString<Claims>(payload.decodeToString())
     val email = claims.email ?: claims.preferredUsername ?: error("The ID token has no email")
     return User(
