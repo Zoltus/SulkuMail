@@ -2,6 +2,7 @@ package fi.sulku.sulkumail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import fi.sulku.sulkumail.auth.AccessTokens
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.repositories.UserRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,9 +11,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
+import org.koin.core.annotation.Provided
 
 @KoinViewModel
-class AccountsViewModel(private val userRepo: UserRepository) : ViewModel() {
+class AccountsViewModel(
+    private val userRepo: UserRepository,
+    @Provided private val accessTokens: AccessTokens,
+) : ViewModel() {
 
     val users: StateFlow<List<User>> = userRepo.observeUsers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -26,6 +31,9 @@ class AccountsViewModel(private val userRepo: UserRepository) : ViewModel() {
 
     fun removeUser(user: User) {
         if (selectedUser.value?.id == user.id) selectedUser.value = null
-        viewModelScope.launch { userRepo.removeUser(user.id) }
+        viewModelScope.launch {
+            userRepo.removeUser(user.id)
+            accessTokens.forget(user)
+        }
     }
 }

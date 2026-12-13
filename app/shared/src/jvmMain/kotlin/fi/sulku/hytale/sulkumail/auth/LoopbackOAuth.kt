@@ -12,8 +12,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import java.awt.Desktop
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -34,13 +32,10 @@ internal class OAuthClient(
     /** Loopback host registered with the provider: `127.0.0.1` for Google, `localhost` for Microsoft. */
     val redirectHost: String,
     val extraParams: Map<String, String> = emptyMap(),
-)
-
-@Serializable
-internal class TokenResponse(
-    @SerialName("id_token") val idToken: String,
-    @SerialName("refresh_token") val refreshToken: String? = null,
-)
+) {
+    /** For refreshing the access token later. */
+    val endpoint get() = TokenEndpoint(tokenUrl, clientId, clientSecret, scopes)
+}
 
 /**
  * Desktop sign-in (RFC 8252): opens the system browser, receives the redirect on a one-shot local

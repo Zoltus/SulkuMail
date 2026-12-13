@@ -2,12 +2,17 @@ package fi.sulku.sulkumail.auth
 
 import android.content.Context
 import com.microsoft.identity.client.AcquireTokenParameters
+import com.microsoft.identity.client.AcquireTokenSilentParameters
 import com.microsoft.identity.client.AuthenticationCallback
+import com.microsoft.identity.client.IAccount
 import com.microsoft.identity.client.IAuthenticationResult
 import com.microsoft.identity.client.IMultipleAccountPublicClientApplication
+import com.microsoft.identity.client.IPublicClientApplication
 import com.microsoft.identity.client.Prompt
 import com.microsoft.identity.client.PublicClientApplication
+import com.microsoft.identity.client.SilentAuthenticationCallback
 import com.microsoft.identity.client.exception.MsalException
+import com.microsoft.identity.client.exception.MsalUiRequiredException
 import com.microsoft.identity.client.exception.MsalUserCancelException
 import fi.sulku.sulkumail.BuildConfig
 import fi.sulku.sulkumail.data.model.User
@@ -27,19 +32,78 @@ internal class AndroidOutlookAuthProvider(private val context: Context) : AuthPr
     override val provider = MailProvider.OUTLOOK
 
     /** MSAL wants a single instance. Created on first use; `lazy` makes that thread-safe. */
-    private val app: IMultipleAccountPublicClientApplication by lazy {
+    private val msal: IMultipleAccountPublicClientApplication by lazy {
         PublicClientApplication.createMultipleAccountPublicClientApplication(context, writeConfig())
     }
 
     override suspend fun signIn(): User? = try {
-        // Creating the MSAL app reads and writes files, so it can't run on the main thread.
-        val result = acquireInteractive(withContext(Dispatchers.IO) { app })
-        val idToken = result.account.idToken ?: error("Microsoft sign-in returned no ID token")
-        // Same ID token claims as desktop, so an account gets the same ID on every platform.
-        userFromIdToken(provider, idToken)
+        val result = acquireInteractive(app(), account = null)
+        result.account.toUser() ?: error("Microsoft sign-in returned no ID token")
     } catch (e: SignInCancelled) {
         null
     }
+
+    /** MSAL refreshes silently; its sign-in UI shows only when Microsoft requires it. */
+    suspend fun accessToken(user: User): String {
+        val app = app()
+        val account = findAccount(app, user) ?: error("Sign in to ${user.email} again")
+        return try {
+            acquireSilent(app, account).accessToken
+        } catch (e: MsalUiRequiredException) {
+            try {
+                acquireInteractive(app, account).accessToken
+            } catch (e: SignInCancelled) {
+                error("Sign in to ${user.email} again")
+            }
+        }
+    }
+
+    /** Removes the account from MSAL's cache. */
+    suspend fun signOut(user: User) {
+        val app = app()
+        val account = findAccount(app, user) ?: return
+        suspendCancellableCoroutine { cont ->
+            app.removeAccount(account, object : IMultipleAccountPublicClientApplication.RemoveAccountCallback {
+                override fun onRemoved() = cont.resume(Unit)
+                override fun onError(exception: MsalException) = cont.resume(Unit)
+            })
+        }
+    }
+
+    // Creating the MSAL app reads and writes files, so it can't run on the main thread.
+    private suspend fun app() = withContext(Dispatchers.IO) { msal }
+
+    // Same ID token claims as desktop, so an account gets the same ID on every platform.
+    private fun IAccount.toUser(): User? = idToken?.let { userFromIdToken(provider, it) }
+
+    private suspend fun findAccount(app: IMultipleAccountPublicClientApplication, user: User): IAccount? {
+        val accounts = suspendCancellableCoroutine { cont ->
+            app.getAccounts(object : IPublicClientApplication.LoadAccountsCallback {
+                override fun onTaskCompleted(result: List<IAccount>?) = cont.resume(result.orEmpty())
+                override fun onError(exception: MsalException) = cont.resume(emptyList())
+            })
+        }
+        return accounts.find { it.toUser()?.id == user.id }
+    }
+
+    /** Throws [MsalUiRequiredException] as-is, so the caller can fall back to the sign-in UI. */
+    private suspend fun acquireSilent(app: IMultipleAccountPublicClientApplication, account: IAccount): IAuthenticationResult =
+        suspendCancellableCoroutine { cont ->
+            app.acquireTokenSilentAsync(
+                AcquireTokenSilentParameters.Builder()
+                    .forAccount(account)
+                    .fromAuthority(account.authority)
+                    .withScopes(provider.scopes)
+                    .withCallback(object : SilentAuthenticationCallback {
+                        override fun onSuccess(result: IAuthenticationResult) = cont.resume(result)
+                        override fun onError(exception: MsalException) = cont.resumeWithException(
+                            if (exception is MsalUiRequiredException) exception
+                            else IllegalStateException(exception.message ?: "Microsoft token refresh failed", exception)
+                        )
+                    })
+                    .build()
+            )
+        }
 
     /** Writes MSAL's config file, built from local.properties so client IDs stay out of git. */
     private fun writeConfig(): File {
@@ -68,14 +132,15 @@ internal class AndroidOutlookAuthProvider(private val context: Context) : AuthPr
         return File(context.noBackupFilesDir, "msal_config.json").apply { writeText(config) }
     }
 
-    private suspend fun acquireInteractive(app: IMultipleAccountPublicClientApplication): IAuthenticationResult {
+    /** [account] null: pick an account (sign-in). Otherwise: sign that account in again. */
+    private suspend fun acquireInteractive(app: IMultipleAccountPublicClientApplication, account: IAccount?): IAuthenticationResult {
         val activity = SignInActivity.require()
         return suspendCancellableCoroutine { cont ->
             app.acquireToken(
                 AcquireTokenParameters.Builder()
                     .startAuthorizationFromActivity(activity)
                     .withScopes(provider.scopes)
-                    .withPrompt(Prompt.SELECT_ACCOUNT)
+                    .apply { if (account != null) forAccount(account) else withPrompt(Prompt.SELECT_ACCOUNT) }
                     .withCallback(object : AuthenticationCallback {
                         override fun onSuccess(result: IAuthenticationResult) = cont.resume(result)
                         override fun onCancel() = cont.resumeWithException(SignInCancelled())

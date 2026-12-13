@@ -30,11 +30,18 @@ internal class AndroidGoogleAuthProvider(private val context: Context) : AuthPro
     override suspend fun signIn(): User? = try {
         val activity = SignInActivity.require()
         val user = userFromIdToken(provider, pickAccount(activity).idToken)
-        // Asks for Gmail access for exactly this account. TODO(token step): the result is the access token.
+        // Asks for Gmail access for this account.
         authorize(user.email)
         user
     } catch (e: SignInCancelled) {
         null
+    }
+
+    /** Play services caches and refreshes the token; the consent sheet shows only if access was revoked. */
+    suspend fun accessToken(user: User): String = try {
+        authorize(user.email)
+    } catch (_: SignInCancelled) {
+        error("Gmail access for ${user.email} was not granted")
     }
 
     private suspend fun pickAccount(activity: ComponentActivity): GoogleIdTokenCredential {

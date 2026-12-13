@@ -1,23 +1,24 @@
 package fi.sulku.sulkumail.auth
 
+import eu.anifantakis.lib.ksafe.KSafe
 import fi.sulku.sulkumail.BuildConfig
 import fi.sulku.sulkumail.data.model.User
 import io.ktor.client.HttpClient
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.serialization.kotlinx.json.json
-import kotlinx.serialization.json.Json
+import org.koin.dsl.bind
 import org.koin.dsl.module
 
 /** Desktop sign-in: the same browser flow for every provider, only the [OAuthClient] differs. */
 internal class DesktopAuthProvider(
     override val provider: MailProvider,
     private val http: HttpClient,
+    private val tokens: OAuthAccessTokens,
 ) : AuthProvider {
 
     override suspend fun signIn(): User? {
-        val tokens = http.browserSignIn(oauthClient(provider)) ?: return null
-        // TODO(token step): keep tokens.refreshToken in KSafe, keyed by the user's ID.
-        return userFromIdToken(provider, tokens.idToken)
+        val response = http.browserSignIn(oauthClient(provider)) ?: return null
+        val user = userFromIdToken(provider, response.idToken ?: error("Sign-in returned no ID token"))
+        tokens.save(user, response.refreshToken)
+        return user
     }
 }
 
@@ -46,11 +47,6 @@ private fun oauthClient(provider: MailProvider) = when (provider) {
 private fun config(value: String, key: String) = value.ifBlank { error("Set $key in local.properties") }
 
 internal fun desktopAuthModule() = module {
-    single {
-        HttpClient {
-            expectSuccess = true
-            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-        }
-    }
-    single { AuthProviders(MailProvider.entries.map { DesktopAuthProvider(it, get()) }) }
+    single { OAuthAccessTokens(get(), KSafe(fileName = "tokens")) { oauthClient(it).endpoint } } bind AccessTokens::class
+    single { AuthProviders(MailProvider.entries.map { DesktopAuthProvider(it, get(), get()) }) }
 }

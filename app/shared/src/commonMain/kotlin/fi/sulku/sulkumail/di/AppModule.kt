@@ -3,6 +3,10 @@ package fi.sulku.sulkumail.di
 import fi.sulku.sulkumail.data.local.MailDao
 import fi.sulku.sulkumail.data.local.SulkuMailDatabase
 import fi.sulku.sulkumail.data.local.UserDao
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.json.Json
 import org.koin.core.annotation.ComponentScan
 import org.koin.core.annotation.KoinApplication
 import org.koin.core.annotation.Module
@@ -17,6 +21,13 @@ class AppModule {
 
     @Single
     fun mailDao(@Provided database: SulkuMailDatabase): MailDao = database.mailDao()
+
+    /** Shared by sign-in and the mail APIs. Failed requests throw (expectSuccess). */
+    @Single
+    fun httpClient(): HttpClient = HttpClient {
+        expectSuccess = true
+        install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+    }
 }
 
 @KoinApplication(modules = [AppModule::class])

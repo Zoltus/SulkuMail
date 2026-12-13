@@ -22,7 +22,10 @@ import kotlin.coroutines.resumeWithException
  * without adding it to the phone. AppAuth handles PKCE and the redirect back to the app.
  * Unlike [AndroidGoogleAuthProvider], the app owns this account's refresh token.
  */
-internal class AndroidGoogleBrowserAuthProvider(private val context: Context) : AuthProvider {
+internal class AndroidGoogleBrowserAuthProvider(
+    private val context: Context,
+    private val tokens: OAuthAccessTokens,
+) : AuthProvider {
     override val provider = MailProvider.GOOGLE
     override val description = "Any Google account"
 
@@ -52,9 +55,10 @@ internal class AndroidGoogleBrowserAuthProvider(private val context: Context) : 
                 error("Google sign-in failed: ${e.errorDescription ?: e.error}")
             }
             val response = AuthorizationResponse.fromIntent(data) ?: throw SignInCancelled()
-            val tokens = service.exchangeCode(response)
-            // TODO token step: store tokens.refreshToken (KSafe), like desktop.
-            return userFromIdToken(provider, tokens.idToken ?: error("Google returned no ID token"))
+            val granted = service.exchangeCode(response)
+            val user = userFromIdToken(provider, granted.idToken ?: error("Google returned no ID token"))
+            tokens.save(user, granted.refreshToken)
+            return user
         } catch (_: SignInCancelled) {
             return null
         } finally {
@@ -70,8 +74,14 @@ internal class AndroidGoogleBrowserAuthProvider(private val context: Context) : 
             }
         }
 
-    private companion object {
-        val GOOGLE = AuthorizationServiceConfiguration(
+    companion object {
+        /** For refreshing this sign-in's access token; Android clients have no secret. */
+        val endpoint = TokenEndpoint(
+            tokenUrl = "https://oauth2.googleapis.com/token",
+            clientId = BuildConfig.GOOGLE_ANDROID_CLIENT_ID,
+        )
+
+        private val GOOGLE = AuthorizationServiceConfiguration(
             Uri.parse("https://accounts.google.com/o/oauth2/v2/auth"),
             Uri.parse("https://oauth2.googleapis.com/token"),
         )
