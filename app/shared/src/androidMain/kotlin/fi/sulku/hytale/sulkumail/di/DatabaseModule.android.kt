@@ -2,6 +2,8 @@ package fi.sulku.hytale.sulkumail.di
 
 import android.content.Context
 import androidx.room.Room
+import fi.sulku.hytale.sulkumail.auth.AndroidGoogleAuthProvider
+import fi.sulku.hytale.sulkumail.auth.AndroidOutlookAuthProvider
 import fi.sulku.hytale.sulkumail.auth.AuthProviders
 import fi.sulku.hytale.sulkumail.data.local.SulkuMailDatabase
 import fi.sulku.hytale.sulkumail.data.local.createDatabase
@@ -18,10 +20,16 @@ internal actual fun databaseModule(): Module = module {
     }
 }
 
-fun initKoin(context: Context) = initKoin {
-    modules(module {
-        single<Context> { context.applicationContext }
-        // TODO(android auth): Credential Manager (Google) + MSAL (Outlook) providers.
-        single { AuthProviders(emptyList()) }
-    })
+fun initKoin(context: Context) {
+    initKoin {
+        modules(module {
+            single<Context> { context.applicationContext }
+            single {
+                AuthProviders(listOf(
+                    AndroidGoogleAuthProvider(get()),
+                    AndroidOutlookAuthProvider(get()),
+                ))
+            }
+        })
+    }
 }

@@ -24,6 +24,10 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
+        // MSAL's display-mask dependency is only published here.
+        maven("https://pkgs.dev.azure.com/MicrosoftDeviceSDK/DuoSDK-Public/_packaging/Duo-SDK-Feed/maven/v1") {
+            mavenContent { includeGroup("com.microsoft.device.display") }
+        }
     }
 }
 

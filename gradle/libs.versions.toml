@@ -37,6 +37,8 @@ buildConfig = "6.1.2"
 android-googleid = "1.2.1"
 androidx-credentials = "1.6.0"
 play-services-auth = "22.0.0"
+msal = "8.7.1"
+appauth = "0.11.1"
 
 [libraries]
 # Testing
@@ -54,6 +56,9 @@ android-credentials = { module = "androidx.credentials:credentials", version.ref
 android-googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "android-googleid" }
 android-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "play-services-auth" }
 kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "kotlinx-coroutines" }
+androidx-credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "androidx-credentials" }
+msal = { module = "com.microsoft.identity.client:msal", version.ref = "msal" }
+appauth = { module = "net.openid:appauth", version.ref = "appauth" }
 
 # Compose (shared)
 compose-uiTooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "composeMultiplatform" }

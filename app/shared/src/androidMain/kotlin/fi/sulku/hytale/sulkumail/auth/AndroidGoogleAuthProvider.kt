@@ -1,0 +1,88 @@
+package fi.sulku.hytale.sulkumail.auth
+
+import android.accounts.Account
+import android.app.Activity
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.Scope
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import fi.sulku.hytale.sulkumail.BuildConfig
+import fi.sulku.hytale.sulkumail.data.model.User
+import kotlinx.coroutines.tasks.await
+
+/**
+ * Native Google sign-in: the Credential Manager sheet picks the account, then Google Play services'
+ * consent sheet grants Gmail access. No browser. Play services keeps and refreshes the tokens itself.
+ */
+internal class AndroidGoogleAuthProvider(private val context: Context) : AuthProvider {
+    override val provider = MailProvider.GOOGLE
+    override val description = "Account on this phone"
+    private val scopes = provider.scopes.map(::Scope)
+
+    override suspend fun signIn(): User? = try {
+        val activity = SignInActivity.require()
+        val user = userFromIdToken(provider, pickAccount(activity).idToken)
+        // Asks for Gmail access for exactly this account. TODO(token step): the result is the access token.
+        authorize(user.email)
+        user
+    } catch (e: SignInCancelled) {
+        null
+    }
+
+    private suspend fun pickAccount(activity: ComponentActivity): GoogleIdTokenCredential {
+        val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
+            .ifBlank { error("Set sulkumail.google.webClientId in local.properties") }
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(
+                GetGoogleIdOption.Builder()
+                    .setServerClientId(webClientId)
+                    .setFilterByAuthorizedAccounts(false) // every Google account on the device
+                    .setAutoSelectEnabled(false)
+                    .build()
+            )
+            .build()
+
+        val credential = try {
+            CredentialManager.create(activity).getCredential(activity, request).credential
+        } catch (e: GetCredentialCancellationException) {
+            throw SignInCancelled()
+        } catch (e: NoCredentialException) {
+            error("No Google account on this device. Add one in system settings.")
+        }
+        check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            "Unexpected credential type: ${credential.type}"
+        }
+        return GoogleIdTokenCredential.createFrom(credential.data)
+    }
+
+    /** Returns an access token, showing the consent sheet only when Gmail access isn't granted yet. */
+    private suspend fun authorize(email: String): String {
+        val request = AuthorizationRequest.Builder()
+            .setRequestedScopes(scopes)
+            .setAccount(Account(email, "com.google"))
+            .build()
+        val result = Identity.getAuthorizationClient(context).authorize(request).await()
+        if (!result.hasResolution()) {
+            return result.accessToken ?: error("Google returned no access token")
+        }
+
+        val pendingIntent = result.pendingIntent ?: error("Google's consent screen could not be shown")
+        val activityResult = SignInActivity.launch(pendingIntent.intentSender)
+        if (activityResult.resultCode != Activity.RESULT_OK) throw SignInCancelled()
+        val granted = try {
+            Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(activityResult.data)
+        } catch (e: ApiException) {
+            error("Gmail access was not granted (${e.statusCode})")
+        }
+        return granted.accessToken ?: error("Google returned no access token")
+    }
+}
