@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -10,6 +11,7 @@ plugins {
     alias(libs.plugins.kotlinxSerialization)
     alias(libs.plugins.ksp) // Used for Room compiler
     alias(libs.plugins.room)
+    alias(libs.plugins.buildConfig)
 }
 
 kotlin {
@@ -106,6 +108,19 @@ kotlin {
 
 room {
     schemaDirectory("$projectDir/schemas")
+}
+
+// OAuth client IDs come from local.properties
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
+}
+fun localProperty(key: String): String = localProperties.getProperty(key).orEmpty()
+
+buildConfig {
+    packageName("fi.sulku.hytale.sulkumail")
+    buildConfigField("GOOGLE_DESKTOP_CLIENT_ID", localProperty("sulkumail.google.desktopClientId"))
+    buildConfigField("GOOGLE_DESKTOP_CLIENT_SECRET", localProperty("sulkumail.google.desktopClientSecret"))
+    buildConfigField("MICROSOFT_CLIENT_ID", localProperty("sulkumail.microsoft.clientId"))
 }
 
 dependencies {

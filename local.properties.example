@@ -1,0 +1,19 @@
+# Copy this file to `local.properties` (git-ignored) and fill in your own values.
+# Android Studio / IntelliJ adds sdk.dir automatically when it opens the project.
+#sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
+
+# --- Google (console.cloud.google.com -> APIs & Services -> Credentials) ---
+# "Desktop app" OAuth client. Used by desktop sign-in.
+sulkumail.google.desktopClientId=
+# The secret of that desktop client. Google requires it, but it isn't confidential for installed apps.
+sulkumail.google.desktopClientSecret=
+# "Web application" OAuth client ID. Used by Android sign-in (Credential Manager).
+sulkumail.google.webClientId=
+
+# --- Microsoft (entra.microsoft.com -> App registrations) ---
+# Application (client) ID. Account types: any Entra ID tenant + personal Microsoft accounts.
+# Redirect URIs: Mobile and desktop -> http://localhost, Android -> package + hash below, iOS -> bundle ID.
+sulkumail.microsoft.clientId=
+# Base64 SHA-1 of your Android signing certificate (MSAL redirect URI), not URL-encoded. Debug keystore:
+# keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore -storepass android | openssl sha1 -binary | openssl base64
+sulkumail.microsoft.androidSignatureHash=
