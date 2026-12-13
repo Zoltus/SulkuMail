@@ -201,7 +201,7 @@ fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
     ) {
         items(accounts, key = { it.id }) { user ->
             MailRowCard(
-                text = user.displayName ?: user.name,
+                text = user.name,
                 secondatyText = user.email,
                 icon = FeatherIcons.Mail,
                 iconDesc = "Account Icon",

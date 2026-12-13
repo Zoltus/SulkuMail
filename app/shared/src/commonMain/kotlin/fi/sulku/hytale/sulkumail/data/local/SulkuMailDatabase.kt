@@ -7,14 +7,15 @@ import androidx.room.RoomDatabaseConstructor
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import fi.sulku.hytale.sulkumail.data.model.Attachment
 import fi.sulku.hytale.sulkumail.data.model.Mail
 import fi.sulku.hytale.sulkumail.data.model.User
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.serialization.json.Json
 
-@Database(entities = [User::class, Mail::class], version = 1, exportSchema = true)
-@TypeConverters(StringListConverters::class)
+@Database(entities = [User::class, Mail::class], version = 2, exportSchema = true)
+@TypeConverters(Converters::class)
 @ConstructedBy(SulkuMailDatabaseConstructor::class)
 abstract class SulkuMailDatabase : RoomDatabase() {
     abstract fun userDao(): UserDao
@@ -27,15 +28,23 @@ expect object SulkuMailDatabaseConstructor : RoomDatabaseConstructor<SulkuMailDa
     override fun initialize(): SulkuMailDatabase
 }
 
-class StringListConverters {
+class Converters {
     @TypeConverter
-    fun encode(value: List<String>): String = Json.encodeToString(value)
+    fun encodeStrings(value: List<String>): String = Json.encodeToString(value)
 
     @TypeConverter
-    fun decode(value: String): List<String> = Json.decodeFromString(value)
+    fun decodeStrings(value: String): List<String> = Json.decodeFromString(value)
+
+    @TypeConverter
+    fun encodeAttachments(value: List<Attachment>): String = Json.encodeToString(value)
+
+    @TypeConverter
+    fun decodeAttachments(value: String): List<Attachment> = Json.decodeFromString(value)
 }
 
 fun createDatabase(builder: RoomDatabase.Builder<SulkuMailDatabase>): SulkuMailDatabase = builder
     .setDriver(BundledSQLiteDriver())
     .setQueryCoroutineContext(Dispatchers.IO)
+    // TODO: real migrations once there's data worth keeping. Until then a schema change wipes the cache.
+    .fallbackToDestructiveMigration(dropAllTables = true)
     .build()
