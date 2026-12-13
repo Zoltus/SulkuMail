@@ -42,6 +42,7 @@ fun NavigationRoot(
                     subclass(Route.MailEditor::class, Route.MailEditor.serializer())
                     subclass(Route.Settings::class, Route.Settings.serializer())
                     subclass(Route.ManageAccounts::class, Route.ManageAccounts.serializer())
+                    subclass(Route.MailsRoute::class, Route.MailsRoute.serializer())
                     subclass(Route.MailRoute::class, Route.MailRoute.serializer())
                 }
             }
@@ -66,6 +67,7 @@ fun NavigationRoot(
                     is Route.Settings -> NavEntry(key) { SettingsScreen(viewModel = accountsViewModel) }
                     is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
                     is Route.MailEditor -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailEditorScreen()*/ }
+                    is Route.MailsRoute -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailsScreen()*/ }
                     is Route.MailRoute -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailScreen() */ }
                     else -> error("Unknown route: $key")
                 }
