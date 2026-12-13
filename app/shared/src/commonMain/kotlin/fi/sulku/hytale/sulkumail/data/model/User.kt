@@ -2,14 +2,18 @@ package fi.sulku.hytale.sulkumail.data.model
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import fi.sulku.hytale.sulkumail.auth.MailProvider
 
-/** A local mail account. Use a stable, provider-prefixed ID, such as `google:<subject>`. */
-@Entity(tableName = "users")
+@Entity(
+    tableName = "users",
+    primaryKeys = ["id", "provider"],
+)
 data class User(
     @PrimaryKey val id: String,
-    val provider: String,
+    val provider: MailProvider,
     val email: String,
     val name: String,
     val displayName: String? = null,
     val photoUrl: String? = null,
+    // todo isDefault
 )
