@@ -19,10 +19,10 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Mail
 import compose.icons.feathericons.UserPlus
 import fi.sulku.hytale.sulkumail.AccountsViewModel
+import fi.sulku.hytale.sulkumail.AuthUiState
+import fi.sulku.hytale.sulkumail.AuthViewModel
+import fi.sulku.hytale.sulkumail.auth.MailProvider
 import fi.sulku.hytale.sulkumail.components.DeleteButton
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -31,8 +31,9 @@ import org.koin.compose.viewmodel.koinViewModel
 fun ManageAccounts(
     modifier: Modifier = Modifier,
     viewModel: AccountsViewModel = koinViewModel(),
+    authViewModel: AuthViewModel = koinViewModel(),
 ) {
-    //  val authVm = koinViewModel<AuthViewModel>() //todo authviewmodel
+    val authState by authViewModel.uiState.collectAsState()
     var showDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -43,30 +44,57 @@ fun ManageAccounts(
             text = "Manage accounts"
         )
         Spacer(Modifier.height(50.dp))
+        val signingIn = authState as? AuthUiState.SigningIn
         Button(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(8.dp),
+            enabled = signingIn == null,
             onClick = { showDialog = true }
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Icon(
-                    imageVector = FeatherIcons.UserPlus,
-                    contentDescription = "Add Account",
-                    modifier = Modifier.size(50.dp)
-                        .padding(bottom = 8.dp),
-                )
-                Text("Add Account")
+                if (signingIn != null) {
+                    CircularProgressIndicator(modifier = Modifier.size(50.dp).padding(bottom = 8.dp))
+                    Text("Signing in to ${signingIn.provider.label}…")
+                } else {
+                    Icon(
+                        imageVector = FeatherIcons.UserPlus,
+                        contentDescription = "Add Account",
+                        modifier = Modifier.size(50.dp)
+                            .padding(bottom = 8.dp),
+                    )
+                    Text("Add Account")
+                }
             }
+        }
+        if (signingIn != null) {
+            TextButton(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                onClick = authViewModel::cancelSignIn,
+            ) { Text("Cancel sign-in") }
         }
         UsersList(viewModel)
     }
 
     if (showDialog) {
         EmailProviderDialog(
+            providers = authViewModel.providers,
             onDismiss = { showDialog = false },
+            onSelect = { provider ->
+                showDialog = false
+                authViewModel.addAccount(provider)
+            },
+        )
+    }
+
+    (authState as? AuthUiState.Error)?.let { error ->
+        AlertDialog(
+            onDismissRequest = authViewModel::dismissError,
+            title = { Text("Sign-in failed") },
+            text = { Text(error.message) },
+            confirmButton = { TextButton(onClick = authViewModel::dismissError) { Text("OK") } },
         )
     }
 }
@@ -74,24 +102,10 @@ fun ManageAccounts(
 
 @Composable
 fun EmailProviderDialog(
-    onDismiss: () -> Unit
+    providers: List<MailProvider>,
+    onDismiss: () -> Unit,
+    onSelect: (MailProvider) -> Unit,
 ) {
-
-    // todo redo this?
-    fun startAuth(startAuth: () -> Unit) {
-        onDismiss()
-        // todo move to other place? and have suspend?
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-              //  authVm.startGoogleAuth()
-                startAuth()
-            } catch (e: Exception) { // todo  AuthException
-                //todo popup dialog
-                println("Auth exception " + e.message)
-            }
-        }
-    }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Select Email Provider") },
@@ -100,29 +114,19 @@ fun EmailProviderDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                MailRowCard(
-                    text = "Gmail",
-                    secondatyText = "Google Account",
-                    icon = FeatherIcons.Mail,
-                    iconDesc = "Account Icon",
-                    onClick = {
-                        startAuth {
-                        /*authVm.startGoogleAuth()*/
-                        }
-                    }
-                )
-
-                MailRowCard(
-                    text = "Outlook",
-                    secondatyText = "Outkook, Hotmail, Live, MSN",
-                    icon = FeatherIcons.Mail,
-                    iconDesc = "Account Icon",
-                    onClick = {
-                        startAuth {
-                        /*authVm.startOutlookAuth()*/
-                        }
-                    }
-                )
+                if (providers.isEmpty()) Text("Adding accounts isn't supported on this platform yet.")
+                providers.forEach { provider ->
+                    MailRowCard(
+                        text = provider.label,
+                        secondatyText = when (provider) {
+                            MailProvider.GOOGLE -> "Google Account"
+                            MailProvider.OUTLOOK -> "Outlook, Hotmail, Live, MSN"
+                        },
+                        icon = FeatherIcons.Mail,
+                        iconDesc = "Account Icon",
+                        onClick = { onSelect(provider) }
+                    )
+                }
             }
         },
         confirmButton = {},
