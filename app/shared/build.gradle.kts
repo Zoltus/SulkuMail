@@ -93,6 +93,19 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.android)
+
+            // Google: Credential Manager account picker + Gmail scope consent
+            implementation(libs.android.credentials)
+            implementation(libs.androidx.credentials.play.services)
+            implementation(libs.android.googleid)
+            implementation(libs.android.auth)
+            implementation(libs.kotlinx.coroutines.play.services)
+
+            // Microsoft: MSAL (Authenticator broker or in-app WebView)
+            implementation(libs.msal)
+
+            // Google "any account": browser sign-in (Custom Tab), the account isn't added to the phone
+            implementation(libs.appauth)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
@@ -121,6 +134,9 @@ buildConfig {
     buildConfigField("GOOGLE_DESKTOP_CLIENT_ID", localProperty("sulkumail.google.desktopClientId"))
     buildConfigField("GOOGLE_DESKTOP_CLIENT_SECRET", localProperty("sulkumail.google.desktopClientSecret"))
     buildConfigField("MICROSOFT_CLIENT_ID", localProperty("sulkumail.microsoft.clientId"))
+    buildConfigField("GOOGLE_WEB_CLIENT_ID", localProperty("sulkumail.google.webClientId"))
+    buildConfigField("GOOGLE_ANDROID_CLIENT_ID", localProperty("sulkumail.google.androidClientId"))
+    buildConfigField("MICROSOFT_ANDROID_SIGNATURE_HASH", localProperty("sulkumail.microsoft.androidSignatureHash"))
 }
 
 dependencies {

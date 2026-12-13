@@ -31,6 +31,8 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+        // Google browser sign-in returns to the app through this scheme (AppAuth's redirect activity).
+        manifestPlaceholders["appAuthRedirectScheme"] = applicationId!!
     }
     packaging {
         resources {

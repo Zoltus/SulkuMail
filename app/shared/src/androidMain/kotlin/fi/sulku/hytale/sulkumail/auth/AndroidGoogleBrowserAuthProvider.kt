@@ -1,0 +1,74 @@
+package fi.sulku.hytale.sulkumail.auth
+
+import android.content.Context
+import android.net.Uri
+import fi.sulku.hytale.sulkumail.BuildConfig
+import fi.sulku.hytale.sulkumail.data.model.User
+import kotlinx.coroutines.suspendCancellableCoroutine
+import net.openid.appauth.AuthorizationException
+import net.openid.appauth.AuthorizationRequest
+import net.openid.appauth.AuthorizationResponse
+import net.openid.appauth.AuthorizationService
+import net.openid.appauth.AuthorizationServiceConfiguration
+import net.openid.appauth.ResponseTypeValues
+import net.openid.appauth.TokenResponse
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * Google sign-in in a browser tab (AppAuth + Custom Tab), so any Google account can be added
+ * without adding it to the phone. AppAuth handles PKCE and the redirect back to the app.
+ * Unlike [AndroidGoogleAuthProvider], the app owns this account's refresh token.
+ */
+internal class AndroidGoogleBrowserAuthProvider(private val context: Context) : AuthProvider {
+    override val provider = MailProvider.GOOGLE
+    override val description = "Any Google account"
+
+    override suspend fun signIn(): User? {
+        val clientId = BuildConfig.GOOGLE_ANDROID_CLIENT_ID
+            .ifBlank { error("Set sulkumail.google.androidClientId in local.properties") }
+        val request = AuthorizationRequest.Builder(
+            GOOGLE,
+            clientId,
+            ResponseTypeValues.CODE,
+            // Google's Android clients accept "<package>:/<path>" as the redirect.
+            Uri.parse("${context.packageName}:/oauth2redirect"),
+        )
+            .setScopes(listOf("openid", "email", "profile") + provider.scopes)
+            .setPrompt("select_account")
+            .build()
+
+        val service = AuthorizationService(context)
+        try {
+            val result = SignInActivity.launch(service.getAuthorizationRequestIntent(request))
+            val data = result.data ?: throw SignInCancelled()
+            AuthorizationException.fromIntent(data)?.let { e ->
+                if (e == AuthorizationException.GeneralErrors.USER_CANCELED_AUTH_FLOW) throw SignInCancelled()
+                error("Google sign-in failed: ${e.errorDescription ?: e.error}")
+            }
+            val response = AuthorizationResponse.fromIntent(data) ?: throw SignInCancelled()
+            val tokens = service.exchangeCode(response)
+            // TODO token step: store tokens.refreshToken (KSafe), like desktop.
+            return userFromIdToken(provider, tokens.idToken ?: error("Google returned no ID token"))
+        } catch (_: SignInCancelled) {
+            return null
+        } finally {
+            service.dispose()
+        }
+    }
+
+    private suspend fun AuthorizationService.exchangeCode(response: AuthorizationResponse): TokenResponse =
+        suspendCancellableCoroutine { cont ->
+            performTokenRequest(response.createTokenExchangeRequest()) { tokens, e ->
+                if (tokens != null) cont.resume(tokens)
+                else cont.resumeWithException(IllegalStateException("Google sign-in failed: ${e?.errorDescription ?: e?.error}", e))
+            }
+        }
+
+    private companion object {
+        val GOOGLE = AuthorizationServiceConfiguration(
+            Uri.parse("https://accounts.google.com/o/oauth2/v2/auth"),
+            Uri.parse("https://oauth2.googleapis.com/token"),
+        )
+    }
+}

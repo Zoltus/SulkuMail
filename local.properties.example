@@ -9,6 +9,9 @@ sulkumail.google.desktopClientId=
 sulkumail.google.desktopClientSecret=
 # "Web application" OAuth client ID. Used by Android sign-in (Credential Manager).
 sulkumail.google.webClientId=
+# "Android" OAuth client ID (package + SHA-1, with Advanced settings -> "Enable custom URI scheme" on).
+# Used by Android "any Google account" browser sign-in.
+sulkumail.google.androidClientId=
 
 # --- Microsoft (entra.microsoft.com -> App registrations) ---
 # Application (client) ID. Account types: any Entra ID tenant + personal Microsoft accounts.

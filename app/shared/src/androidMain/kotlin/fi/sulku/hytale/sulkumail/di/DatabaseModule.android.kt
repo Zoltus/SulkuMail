@@ -3,6 +3,7 @@ package fi.sulku.hytale.sulkumail.di
 import android.content.Context
 import androidx.room.Room
 import fi.sulku.hytale.sulkumail.auth.AndroidGoogleAuthProvider
+import fi.sulku.hytale.sulkumail.auth.AndroidGoogleBrowserAuthProvider
 import fi.sulku.hytale.sulkumail.auth.AndroidOutlookAuthProvider
 import fi.sulku.hytale.sulkumail.auth.AuthProviders
 import fi.sulku.hytale.sulkumail.data.local.SulkuMailDatabase
@@ -27,6 +28,7 @@ fun initKoin(context: Context) {
             single {
                 AuthProviders(listOf(
                     AndroidGoogleAuthProvider(get()),
+                    AndroidGoogleBrowserAuthProvider(get()),
                     AndroidOutlookAuthProvider(get()),
                 ))
             }
