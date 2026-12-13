@@ -20,7 +20,7 @@ import compose.icons.feathericons.UserPlus
 import fi.sulku.hytale.sulkumail.AccountsViewModel
 import fi.sulku.hytale.sulkumail.AuthUiState
 import fi.sulku.hytale.sulkumail.AuthViewModel
-import fi.sulku.hytale.sulkumail.auth.MailProvider
+import fi.sulku.hytale.sulkumail.auth.AuthProvider
 import fi.sulku.hytale.sulkumail.components.DeleteButton
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -78,11 +78,11 @@ fun ManageAccounts(
 
     if (showDialog) {
         EmailProviderDialog(
-            providers = authViewModel.providers,
+            options = authViewModel.options,
             onDismiss = { showDialog = false },
-            onSelect = { provider ->
+            onSelect = { option ->
                 showDialog = false
-                authViewModel.addAccount(provider)
+                authViewModel.addAccount(option)
             },
         )
     }
@@ -100,9 +100,9 @@ fun ManageAccounts(
 
 @Composable
 fun EmailProviderDialog(
-    providers: List<MailProvider>,
+    options: List<AuthProvider>,
     onDismiss: () -> Unit,
-    onSelect: (MailProvider) -> Unit,
+    onSelect: (AuthProvider) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -112,17 +112,14 @@ fun EmailProviderDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (providers.isEmpty()) Text("Adding accounts isn't supported on this platform yet.")
-                providers.forEach { provider ->
+                if (options.isEmpty()) Text("Adding accounts isn't supported on this platform yet.")
+                options.forEach { option ->
                     MailRowCard(
-                        text = provider.label,
-                        secondatyText = when (provider) {
-                            MailProvider.GOOGLE -> "Google Account"
-                            MailProvider.OUTLOOK -> "Outlook, Hotmail, Live, MSN"
-                        },
+                        text = option.provider.label,
+                        secondatyText = option.description,
                         icon = FeatherIcons.Mail,
                         iconDesc = "Account Icon",
-                        onClick = { onSelect(provider) }
+                        onClick = { onSelect(option) }
                     )
                 }
             }
