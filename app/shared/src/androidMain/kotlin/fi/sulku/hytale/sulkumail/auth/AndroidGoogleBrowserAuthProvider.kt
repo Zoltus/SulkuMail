@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.Uri
 import fi.sulku.sulkumail.BuildConfig
 import fi.sulku.sulkumail.data.model.User
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import net.openid.appauth.AuthorizationException
 import net.openid.appauth.AuthorizationRequest
 import net.openid.appauth.AuthorizationResponse
@@ -38,9 +40,12 @@ internal class AndroidGoogleBrowserAuthProvider(private val context: Context) : 
             .setPrompt("select_account")
             .build()
 
-        val service = AuthorizationService(context)
+        // Finding a browser and preparing the Custom Tab is slow; off the main thread so the UI doesn't freeze.
+        val (service, intent) = withContext(Dispatchers.Default) {
+            AuthorizationService(context).let { it to it.getAuthorizationRequestIntent(request) }
+        }
         try {
-            val result = SignInActivity.launch(service.getAuthorizationRequestIntent(request))
+            val result = SignInActivity.launch(intent)
             val data = result.data ?: throw SignInCancelled()
             AuthorizationException.fromIntent(data)?.let { e ->
                 if (e == AuthorizationException.GeneralErrors.USER_CANCELED_AUTH_FLOW) throw SignInCancelled()
