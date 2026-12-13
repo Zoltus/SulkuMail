@@ -1,6 +1,10 @@
 package fi.sulku.hytale.sulkumail.sidedrawer
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -179,7 +183,11 @@ private fun AccountItem(user: User, openFolder: Folder?, onOpenFolder: (Folder) 
         selected = false,
         onClick = { expanded = !expanded },
     )
-    AnimatedVisibility(visible = expanded) {
+    AnimatedVisibility(
+        visible = expanded,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
         Column(Modifier.padding(start = 12.dp)) {
             Folder.entries.forEach { folder ->
                 DrawerItem(folder.label(user.provider), folder.icon, selected = folder == openFolder) {
