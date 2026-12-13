@@ -1,8 +1,6 @@
 package fi.sulku.hytale.sulkumail.screens.manage_accounts
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -150,11 +148,9 @@ fun MailRowCard(
     onClick: () -> Unit = { },
     onDelete: (() -> Unit)? = null // Adds delete button if not null
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .hoverable(interactionSource)
             .clickable { onClick() }
     ) {
         Row(
@@ -178,7 +174,6 @@ fun MailRowCard(
             if (onDelete != null) {
                 DeleteButton(
                     iconDesc = "Delete Account",
-                    interactionSource = interactionSource,
                     onDelete = onDelete
                 )
             }
