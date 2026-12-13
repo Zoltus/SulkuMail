@@ -35,6 +35,8 @@ fun NavigationRoot(
     accountsViewModel: AccountsViewModel = koinViewModel(),
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Open)
+    // Only used by the modal drawer on narrow windows; wide windows keep the drawer open.
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val backStack = rememberNavBackStack(
         configuration = SavedStateConfiguration {
             serializersModule = SerializersModule {

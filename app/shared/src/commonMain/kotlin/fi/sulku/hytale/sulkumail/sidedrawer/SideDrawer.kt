@@ -1,80 +1,95 @@
 package fi.sulku.hytale.sulkumail.sidedrawer
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import fi.sulku.hytale.sulkumail.getPlatform
+import compose.icons.FeatherIcons
+import compose.icons.feathericons.Menu
 import fi.sulku.hytale.sulkumail.navigation.Route
+import fi.sulku.hytale.sulkumail.navigation.navigateTo
+import kotlinx.coroutines.launch
 
+/** Windows at least this wide keep the drawer open beside the content (Material's "expanded" width). */
+private val PermanentDrawerMinWidth = 840.dp
+private val DrawerWidth = 280.dp
+
+/**
+ * A drawer that stays open on wide windows (desktop, tablets) and slides over the content on
+ * narrow ones (phones, narrow desktop windows), opened from a menu button.
+ */
 @Composable
 fun SideDrawer(
     backStack: NavBackStack<NavKey>,
     drawerState: DrawerState,
     content: @Composable () -> Unit
 ) {
-    // Show sidebar only if current route has LoginRoute
-    val drawerConent = @Composable {
-        DrawerContent(drawerState, backStack)
-    }
-    // Desktop has different sidebar
-    if (getPlatform().name.contains("Java")) {
-        PermanentNavigationDrawer(content = content, drawerContent = drawerConent)
-    } else {
-        ModalNavigationDrawer(content = content, drawerContent = drawerConent)
-    }
-}
-
-
-@Composable
-private fun DrawerContent(
-    drawerState: DrawerState,
-    backStack: NavBackStack<NavKey>,
-) {
-    AnimatedVisibility(
-        visible = drawerState.isOpen,
-        enter = expandHorizontally(animationSpec = tween(durationMillis = 200)),
-        exit = shrinkHorizontally(animationSpec = tween(durationMillis = 200))
-    ) {
-        PermanentDrawerSheet(
-            modifier = Modifier.width(280.dp),
-        ) {
-            DrawerTop(backStack)
-            DrawerMails()
-
-            // Bottom nav
-            Column(verticalArrangement = Arrangement.Bottom) {
-                DrawerBottom(backStack)
+    val scope = rememberCoroutineScope()
+    BoxWithConstraints(Modifier.safeDrawingPadding()) {
+        if (maxWidth >= PermanentDrawerMinWidth) {
+            PermanentNavigationDrawer(
+                drawerContent = {
+                    PermanentDrawerSheet(Modifier.width(DrawerWidth)) {
+                        DrawerContent(onNavigate = backStack::navigateTo)
+                    }
+                },
+                content = content,
+            )
+        } else {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                drawerContent = {
+                    ModalDrawerSheet(Modifier.width(DrawerWidth)) {
+                        DrawerContent(onNavigate = { route ->
+                            backStack.navigateTo(route)
+                            scope.launch { drawerState.close() }
+                        })
+                    }
+                },
+            ) {
+                Column {
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                        Icon(FeatherIcons.Menu, contentDescription = "Open menu")
+                    }
+                    content()
+                }
             }
         }
     }
 }
 
 @Composable
-fun DrawerTop(backStack: NavBackStack<NavKey>) {
+private fun ColumnScope.DrawerContent(onNavigate: (Route) -> Unit) {
+    DrawerTop(onNavigate)
+    DrawerMails()
+    Spacer(Modifier.weight(1f)) // Pushes the bottom items to the bottom of the sheet.
+    DrawerBottom(onNavigate)
+}
+
+@Composable
+fun DrawerTop(onNavigate: (Route) -> Unit) {
     // Todo only show if logged in
     NavigationDrawerItem(
         shape = MaterialTheme.shapes.small,
         label = { Text(text = "+ New Mail") },
         icon = {},
         selected = false,
-        onClick = { backStack.add(Route.MailEditor) },
+        onClick = { onNavigate(Route.MailEditor) },
     )
 }
 
 @Composable
-fun DrawerBottom(backStack: NavBackStack<NavKey>) {
+fun DrawerBottom(onNavigate: (Route) -> Unit) {
     HorizontalDivider()
     NavigationDrawerItem(
         shape = MaterialTheme.shapes.small,
@@ -82,7 +97,7 @@ fun DrawerBottom(backStack: NavBackStack<NavKey>) {
         // icon = { Icon(imageVector = mail.icon, contentDescription = mail.title) },
         selected = false,
         badge = { /*if (!mail.isSaved) Text(text = "*")*/ },
-        onClick = { backStack.add(Route.ManageAccounts) },
+        onClick = { onNavigate(Route.ManageAccounts) },
     )
     NavigationDrawerItem(
         shape = MaterialTheme.shapes.small,
@@ -90,7 +105,7 @@ fun DrawerBottom(backStack: NavBackStack<NavKey>) {
         // icon = { Icon(imageVector = mail.icon, contentDescription = mail.title) },
         selected = false,
         badge = { /*if (!mail.isSaved) Text(text = "*")*/ },
-        onClick = { backStack.add(Route.Settings) },
+        onClick = { onNavigate(Route.Settings) },
     )
 }
 
