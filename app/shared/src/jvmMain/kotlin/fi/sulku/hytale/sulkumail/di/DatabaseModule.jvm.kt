@@ -1,6 +1,7 @@
 package fi.sulku.hytale.sulkumail.di
 
 import androidx.room.Room
+import fi.sulku.hytale.sulkumail.auth.desktopAuthModule
 import fi.sulku.hytale.sulkumail.data.local.SulkuMailDatabase
 import fi.sulku.hytale.sulkumail.data.local.createDatabase
 import org.koin.core.module.Module
@@ -17,4 +18,8 @@ internal actual fun databaseModule(): Module = module {
             name = File(directory, "sulkumail.db").absolutePath,
         ))
     }
+}
+
+fun initDesktopKoin() = initKoin {
+    modules(desktopAuthModule())
 }
