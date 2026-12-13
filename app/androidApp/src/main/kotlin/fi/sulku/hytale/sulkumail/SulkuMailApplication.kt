@@ -1,7 +1,7 @@
-package fi.sulku.hytale.sulkumail
+package fi.sulku.sulkumail
 
 import android.app.Application
-import fi.sulku.hytale.sulkumail.di.initKoin
+import fi.sulku.sulkumail.di.initKoin
 
 class SulkuMailApplication : Application() {
     override fun onCreate() {

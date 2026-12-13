@@ -1,4 +1,4 @@
-package fi.sulku.hytale.sulkumail
+package fi.sulku.sulkumail
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -6,7 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
-import fi.sulku.hytale.sulkumail.auth.attachSignIn
+import fi.sulku.sulkumail.auth.attachSignIn
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

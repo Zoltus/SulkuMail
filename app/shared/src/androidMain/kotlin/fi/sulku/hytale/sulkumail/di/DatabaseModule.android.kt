@@ -1,13 +1,13 @@
-package fi.sulku.hytale.sulkumail.di
+package fi.sulku.sulkumail.di
 
 import android.content.Context
 import androidx.room.Room
-import fi.sulku.hytale.sulkumail.auth.AndroidGoogleAuthProvider
-import fi.sulku.hytale.sulkumail.auth.AndroidGoogleBrowserAuthProvider
-import fi.sulku.hytale.sulkumail.auth.AndroidOutlookAuthProvider
-import fi.sulku.hytale.sulkumail.auth.AuthProviders
-import fi.sulku.hytale.sulkumail.data.local.SulkuMailDatabase
-import fi.sulku.hytale.sulkumail.data.local.createDatabase
+import fi.sulku.sulkumail.auth.AndroidGoogleAuthProvider
+import fi.sulku.sulkumail.auth.AndroidGoogleBrowserAuthProvider
+import fi.sulku.sulkumail.auth.AndroidOutlookAuthProvider
+import fi.sulku.sulkumail.auth.AuthProviders
+import fi.sulku.sulkumail.data.local.SulkuMailDatabase
+import fi.sulku.sulkumail.data.local.createDatabase
 import org.koin.core.module.Module
 import org.koin.dsl.module
 

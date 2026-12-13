@@ -1,4 +1,4 @@
-package fi.sulku.hytale.sulkumail.auth
+package fi.sulku.sulkumail.auth
 
 import android.content.Intent
 import android.content.IntentSender

@@ -17,11 +17,11 @@ dependencies {
 
 compose.desktop {
     application {
-        mainClass = "fi.sulku.hytale.sulkumail.MainKt"
+        mainClass = "fi.sulku.sulkumail.MainKt"
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "fi.sulku.hytale.sulkumail"
+            packageName = "fi.sulku.sulkumail"
             packageVersion = "1.0.0"
         }
     }

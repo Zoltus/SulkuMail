@@ -1,9 +1,9 @@
-package fi.sulku.hytale.sulkumail.di
+package fi.sulku.sulkumail.di
 
 import androidx.room.Room
-import fi.sulku.hytale.sulkumail.auth.desktopAuthModule
-import fi.sulku.hytale.sulkumail.data.local.SulkuMailDatabase
-import fi.sulku.hytale.sulkumail.data.local.createDatabase
+import fi.sulku.sulkumail.auth.desktopAuthModule
+import fi.sulku.sulkumail.data.local.SulkuMailDatabase
+import fi.sulku.sulkumail.data.local.createDatabase
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import java.io.File

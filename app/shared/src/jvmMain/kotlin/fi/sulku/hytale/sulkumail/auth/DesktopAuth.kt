@@ -1,7 +1,7 @@
-package fi.sulku.hytale.sulkumail.auth
+package fi.sulku.sulkumail.auth
 
-import fi.sulku.hytale.sulkumail.BuildConfig
-import fi.sulku.hytale.sulkumail.data.model.User
+import fi.sulku.sulkumail.BuildConfig
+import fi.sulku.sulkumail.data.model.User
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json

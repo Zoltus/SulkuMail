@@ -1,4 +1,4 @@
-package fi.sulku.hytale.sulkumail.auth
+package fi.sulku.sulkumail.auth
 
 import com.sun.net.httpserver.HttpServer
 import io.ktor.client.HttpClient

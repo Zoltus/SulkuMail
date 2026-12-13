@@ -28,7 +28,7 @@ kotlin {
     jvm()
 
     android {
-        namespace = "fi.sulku.hytale.sulkumail.app.shared"
+        namespace = "fi.sulku.sulkumail.app.shared"
         compileSdk {
             version = release(libs.versions.android.compileSdk.get().toInt()) {
                 minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
@@ -130,7 +130,7 @@ val localProperties = Properties().apply {
 fun localProperty(key: String): String = localProperties.getProperty(key).orEmpty()
 
 buildConfig {
-    packageName("fi.sulku.hytale.sulkumail")
+    packageName("fi.sulku.sulkumail")
     buildConfigField("GOOGLE_DESKTOP_CLIENT_ID", localProperty("sulkumail.google.desktopClientId"))
     buildConfigField("GOOGLE_DESKTOP_CLIENT_SECRET", localProperty("sulkumail.google.desktopClientSecret"))
     buildConfigField("MICROSOFT_CLIENT_ID", localProperty("sulkumail.microsoft.clientId"))

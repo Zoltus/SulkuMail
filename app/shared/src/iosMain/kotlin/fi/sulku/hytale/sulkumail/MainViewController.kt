@@ -1,8 +1,8 @@
-package fi.sulku.hytale.sulkumail
+package fi.sulku.sulkumail
 
 import androidx.compose.ui.window.ComposeUIViewController
-import fi.sulku.hytale.sulkumail.auth.AuthProviders
-import fi.sulku.hytale.sulkumail.di.initKoin
+import fi.sulku.sulkumail.auth.AuthProviders
+import fi.sulku.sulkumail.di.initKoin
 import org.koin.dsl.module
 
 fun MainViewController() = ComposeUIViewController(

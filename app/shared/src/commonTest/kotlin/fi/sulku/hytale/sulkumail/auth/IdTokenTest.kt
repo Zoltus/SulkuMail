@@ -1,7 +1,7 @@
-package fi.sulku.hytale.sulkumail.auth
+package fi.sulku.sulkumail.auth
 
-import fi.sulku.hytale.sulkumail.data.model.User
-import fi.sulku.hytale.sulkumail.data.model.UserId
+import fi.sulku.sulkumail.data.model.User
+import fi.sulku.sulkumail.data.model.UserId
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals

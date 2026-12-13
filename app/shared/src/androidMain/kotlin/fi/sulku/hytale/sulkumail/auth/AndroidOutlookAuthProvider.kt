@@ -1,4 +1,4 @@
-package fi.sulku.hytale.sulkumail.auth
+package fi.sulku.sulkumail.auth
 
 import android.content.Context
 import com.microsoft.identity.client.AcquireTokenParameters
@@ -9,8 +9,8 @@ import com.microsoft.identity.client.Prompt
 import com.microsoft.identity.client.PublicClientApplication
 import com.microsoft.identity.client.exception.MsalException
 import com.microsoft.identity.client.exception.MsalUserCancelException
-import fi.sulku.hytale.sulkumail.BuildConfig
-import fi.sulku.hytale.sulkumail.data.model.User
+import fi.sulku.sulkumail.BuildConfig
+import fi.sulku.sulkumail.data.model.User
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext

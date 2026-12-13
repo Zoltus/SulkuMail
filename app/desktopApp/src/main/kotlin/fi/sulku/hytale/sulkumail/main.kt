@@ -1,8 +1,8 @@
-package fi.sulku.hytale.sulkumail
+package fi.sulku.sulkumail
 
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import fi.sulku.hytale.sulkumail.di.initDesktopKoin
+import fi.sulku.sulkumail.di.initDesktopKoin
 
 fun main() {
     initDesktopKoin()

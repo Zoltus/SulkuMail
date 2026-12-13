@@ -1,4 +1,4 @@
-package fi.sulku.hytale.sulkumail
+package fi.sulku.sulkumail
 
 class JVMPlatform : Platform {
     override val name: String = "Java ${System.getProperty("java.version")}"

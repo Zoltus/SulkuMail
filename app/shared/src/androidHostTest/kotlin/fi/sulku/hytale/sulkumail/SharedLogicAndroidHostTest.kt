@@ -1,4 +1,4 @@
-package fi.sulku.hytale.sulkumail
+package fi.sulku.sulkumail
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

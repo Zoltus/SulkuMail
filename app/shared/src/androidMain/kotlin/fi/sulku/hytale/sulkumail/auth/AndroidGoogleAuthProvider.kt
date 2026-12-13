@@ -1,4 +1,4 @@
-package fi.sulku.hytale.sulkumail.auth
+package fi.sulku.sulkumail.auth
 
 import android.accounts.Account
 import android.app.Activity
@@ -8,19 +8,18 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import fi.sulku.hytale.sulkumail.BuildConfig
-import fi.sulku.hytale.sulkumail.data.model.User
+import fi.sulku.sulkumail.BuildConfig
+import fi.sulku.sulkumail.data.model.User
 import kotlinx.coroutines.tasks.await
 
 /**
- * Native Google sign-in: the Credential Manager sheet picks the account, then Google Play services'
+ * Native Google sign-in: the "Sign in with Google" dialog picks the account, then Google Play services'
  * consent sheet grants Gmail access. No browser. Play services keeps and refreshes the tokens itself.
  */
 internal class AndroidGoogleAuthProvider(private val context: Context) : AuthProvider {
@@ -41,22 +40,16 @@ internal class AndroidGoogleAuthProvider(private val context: Context) : AuthPro
     private suspend fun pickAccount(activity: ComponentActivity): GoogleIdTokenCredential {
         val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
             .ifBlank { error("Set sulkumail.google.webClientId in local.properties") }
+        // The "Sign in with Google" dialog: every account on the phone plus "Add another account"
+        // (which adds it to the phone), so it also works when the phone has no Google account yet.
         val request = GetCredentialRequest.Builder()
-            .addCredentialOption(
-                GetGoogleIdOption.Builder()
-                    .setServerClientId(webClientId)
-                    .setFilterByAuthorizedAccounts(false) // every Google account on the device
-                    .setAutoSelectEnabled(false)
-                    .build()
-            )
+            .addCredentialOption(GetSignInWithGoogleOption.Builder(webClientId).build())
             .build()
 
         val credential = try {
             CredentialManager.create(activity).getCredential(activity, request).credential
         } catch (e: GetCredentialCancellationException) {
             throw SignInCancelled()
-        } catch (e: NoCredentialException) {
-            error("No Google account on this device. Add one in system settings.")
         }
         check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             "Unexpected credential type: ${credential.type}"
