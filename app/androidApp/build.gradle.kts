@@ -41,6 +41,10 @@ android {
     }
     buildTypes {
         release {
+            // TODO before publishing: a real release key (then register its SHA-1 / hash with Google and Microsoft).
+            // Until then the debug key, so release builds install and sign-in keeps working.
+            signingConfig = signingConfigs.getByName("debug")
+           // TODO true later
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
