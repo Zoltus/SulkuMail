@@ -60,7 +60,7 @@ class OAuthAccessTokens(
 
     /** Null when no refresh token is stored for [user], e.g. it was signed in with a platform SDK. */
     suspend fun getOrNull(user: User): String? = lock.withLock {
-        cache[user.id]?.let { (token, expiresAt) -> if (Clock.System.now() < expiresAt) return token }
+        cache[user.id]?.let { [token, expiresAt] -> if (Clock.System.now() < expiresAt) return token }
         val refreshToken = refreshTokens.get(key(user.id), "").ifBlank { return null }
         val tokens = try {
             refresh(endpoint(user.provider), refreshToken)

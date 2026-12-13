@@ -16,6 +16,7 @@ import net.openid.appauth.ResponseTypeValues
 import net.openid.appauth.TokenResponse
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import androidx.core.net.toUri
 
 /**
  * Google sign-in in a browser tab (AppAuth + Custom Tab), so any Google account can be added
@@ -37,14 +38,14 @@ internal class AndroidGoogleBrowserAuthProvider(
             clientId,
             ResponseTypeValues.CODE,
             // Google's Android clients accept "<package>:/<path>" as the redirect.
-            Uri.parse("${context.packageName}:/oauth2redirect"),
+            "${context.packageName}:/oauth2redirect".toUri(),
         )
             .setScopes(listOf("openid", "email", "profile") + provider.scopes)
             .setPrompt("select_account")
             .build()
 
         // Finding a browser and preparing the Custom Tab is slow; off the main thread so the UI doesn't freeze.
-        val (service, intent) = withContext(Dispatchers.Default) {
+        val [service, intent] = withContext(Dispatchers.Default) {
             AuthorizationService(context).let { it to it.getAuthorizationRequestIntent(request) }
         }
         try {
@@ -82,8 +83,8 @@ internal class AndroidGoogleBrowserAuthProvider(
         )
 
         private val GOOGLE = AuthorizationServiceConfiguration(
-            Uri.parse("https://accounts.google.com/o/oauth2/v2/auth"),
-            Uri.parse("https://oauth2.googleapis.com/token"),
+            "https://accounts.google.com/o/oauth2/v2/auth".toUri(),
+            "https://oauth2.googleapis.com/token".toUri(),
         )
     }
 }
