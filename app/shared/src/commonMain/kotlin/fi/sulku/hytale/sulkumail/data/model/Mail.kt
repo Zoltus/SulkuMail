@@ -23,8 +23,8 @@ import androidx.room.ForeignKey
     ],
 )
 data class Mail(
-    val userId: String,
-    val id: String,
+    val userId: UserId,
+    val id: MailId,
     val sender: String,
     val recipients: List<String>,
     val subject: String,

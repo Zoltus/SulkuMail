@@ -1,6 +1,7 @@
 package fi.sulku.hytale.sulkumail.auth
 
 import fi.sulku.hytale.sulkumail.data.model.User
+import fi.sulku.hytale.sulkumail.data.model.UserId
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -31,7 +32,7 @@ fun userFromIdToken(provider: MailProvider, idToken: String): User {
     val claims = json.decodeFromString<Claims>(payload.decodeToString())
     val email = claims.email ?: claims.preferredUsername ?: error("The ID token has no email")
     return User(
-        id = "${provider.name}:${claims.oid ?: claims.sub}",
+        id = UserId("${provider.name}:${claims.oid ?: claims.sub}"),
         provider = provider,
         email = email,
         name = claims.name ?: email,
