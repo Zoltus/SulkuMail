@@ -1,0 +1,29 @@
+# Release build shrinking (ProGuard). Keep what is loaded by reflection or generated code.
+
+# Coroutines / Ktor engines found through ServiceLoader.
+-keep class io.ktor.client.engine.** { *; }
+-keep class kotlinx.coroutines.swing.** { *; }
+-dontwarn io.ktor.**
+-dontwarn kotlinx.coroutines.debug.**
+
+# kotlinx.serialization: generated serializers.
+-keepclassmembers class **$$serializer { *; }
+-keepclasseswithmembers class ** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class fi.sulku.sulkumail.**$$serializer { *; }
+-keepclassmembers class fi.sulku.sulkumail.** { *** Companion; }
+
+# Room: the generated database implementation is created by reflection.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.sqlite.** { *; }
+
+# Koin annotations: generated modules.
+-keep class org.koin.ksp.generated.** { *; }
+
+-dontwarn org.slf4j.**
+-dontwarn javax.annotation.**
+
+# Ktor content negotiation finds serialization providers via ServiceLoader (META-INF/services).
+-keep class io.ktor.serialization.** { *; }
+-keep class * implements io.ktor.serialization.kotlinx.KotlinxSerializationExtensionProvider { *; }
+-keep class kotlinx.serialization.** { *; }
+-keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
