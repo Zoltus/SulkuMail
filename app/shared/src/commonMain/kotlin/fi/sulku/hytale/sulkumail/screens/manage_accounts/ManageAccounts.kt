@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Mail
 import compose.icons.feathericons.UserPlus
@@ -30,7 +31,7 @@ fun ManageAccounts(
     viewModel: AccountsViewModel = koinViewModel(),
     authViewModel: AuthViewModel = koinViewModel(),
 ) {
-    val authState by authViewModel.uiState.collectAsState()
+    val authState by authViewModel.uiState.collectAsStateWithLifecycle()
     var showDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -196,7 +197,8 @@ fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(accounts, key = { it.id }) { user ->
+        // The raw String: on Android a list key must be a type a Bundle can store.
+        items(accounts, key = { it.id.value }) { user ->
             MailRowCard(
                 text = user.name,
                 secondatyText = user.email,
