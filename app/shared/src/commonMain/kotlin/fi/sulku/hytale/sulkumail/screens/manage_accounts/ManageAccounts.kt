@@ -21,7 +21,6 @@ import fi.sulku.hytale.sulkumail.AuthUiState
 import fi.sulku.hytale.sulkumail.AuthViewModel
 import fi.sulku.hytale.sulkumail.auth.MailProvider
 import fi.sulku.hytale.sulkumail.components.DeleteButton
-import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
 @Preview
@@ -185,8 +184,7 @@ fun MailRowCard(
 @Preview
 @Composable
 fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
-    val scope = rememberCoroutineScope()
-    val accounts by viewModel.users.collectAsState()
+    val accounts by viewModel.users.collectAsStateWithLifecycle()
 
     Spacer(Modifier.height(16.dp))
     Text(
@@ -205,11 +203,7 @@ fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
                 icon = FeatherIcons.Mail,
                 iconDesc = "Account Icon",
                 onClick = { viewModel.selectUser(user) },
-                onDelete = {
-                    scope.launch {
-                        viewModel.removeUser(user)
-                    }
-                }
+                onDelete = { viewModel.removeUser(user) }
             )
         }
     }

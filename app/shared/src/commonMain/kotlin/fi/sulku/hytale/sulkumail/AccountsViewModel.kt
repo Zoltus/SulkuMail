@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 
 @KoinViewModel
@@ -23,8 +24,8 @@ class AccountsViewModel(private val userRepo: UserRepository) : ViewModel() {
         selectedUser.value = user
     }
 
-    suspend fun removeUser(user: User) {
-        userRepo.removeUser(user.id)
+    fun removeUser(user: User) {
         if (selectedUser.value?.id == user.id) selectedUser.value = null
+        viewModelScope.launch { userRepo.removeUser(user.id) }
     }
 }
