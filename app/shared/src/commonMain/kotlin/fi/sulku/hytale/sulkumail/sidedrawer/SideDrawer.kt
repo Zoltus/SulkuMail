@@ -1,24 +1,54 @@
 package fi.sulku.hytale.sulkumail.sidedrawer
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.AlertOctagon
+import compose.icons.feathericons.ChevronDown
+import compose.icons.feathericons.ChevronUp
+import compose.icons.feathericons.Edit
+import compose.icons.feathericons.FileText
+import compose.icons.feathericons.Inbox
 import compose.icons.feathericons.Menu
+import compose.icons.feathericons.Send
+import compose.icons.feathericons.Settings
+import compose.icons.feathericons.Trash2
+import compose.icons.feathericons.Users
+import fi.sulku.hytale.sulkumail.auth.MailProvider
+import fi.sulku.hytale.sulkumail.data.model.Folder
+import fi.sulku.hytale.sulkumail.data.model.User
+import fi.sulku.hytale.sulkumail.data.model.label
 import fi.sulku.hytale.sulkumail.navigation.Route
 import fi.sulku.hytale.sulkumail.navigation.navigateTo
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import sulkumail2026.app.shared.generated.resources.Res
+import sulkumail2026.app.shared.generated.resources.google
+import sulkumail2026.app.shared.generated.resources.microsoft
 
 /** Windows at least this wide keep the drawer open beside the content (Material's "expanded" width). */
 private val PermanentDrawerMinWidth = 840.dp
@@ -32,9 +62,11 @@ private val DrawerWidth = 280.dp
 fun SideDrawer(
     backStack: NavBackStack<NavKey>,
     drawerState: DrawerState,
+    users: List<User>,
     content: @Composable () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val current = backStack.lastOrNull()
     BoxWithConstraints(Modifier.safeDrawingPadding()) {
         if (maxWidth >= PermanentDrawerMinWidth) {
             PermanentNavigationDrawer(
@@ -43,7 +75,7 @@ fun SideDrawer(
                         modifier = Modifier.width(DrawerWidth),
                         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        DrawerContent(onNavigate = backStack::navigateTo)
+                        DrawerContent(users, current, onNavigate = backStack::navigateTo)
                     }
                 },
                 content = content,
@@ -56,7 +88,7 @@ fun SideDrawer(
                         modifier = Modifier.width(DrawerWidth),
                         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        DrawerContent(onNavigate = { route ->
+                        DrawerContent(users, current, onNavigate = { route ->
                             backStack.navigateTo(route)
                             scope.launch { drawerState.close() }
                         })
@@ -74,116 +106,115 @@ fun SideDrawer(
     }
 }
 
+/** New mail on top, the accounts with their folders in the middle, navigation at the bottom. */
 @Composable
-private fun ColumnScope.DrawerContent(onNavigate: (Route) -> Unit) {
-    DrawerTop(onNavigate)
-    DrawerMails()
-    Spacer(Modifier.weight(1f)) // Pushes the bottom items to the bottom of the sheet.
-    DrawerBottom(onNavigate)
-}
+private fun ColumnScope.DrawerContent(users: List<User>, current: NavKey?, onNavigate: (Route) -> Unit) {
+    DrawerItem("New mail", FeatherIcons.Edit, selected = current == Route.MailEditor) {
+        onNavigate(Route.MailEditor)
+    }
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
-@Composable
-fun DrawerTop(onNavigate: (Route) -> Unit) {
-    // Todo only show if logged in
-    NavigationDrawerItem(
-        shape = MaterialTheme.shapes.small,
-        label = { Text(text = "+ New Mail") },
-        icon = {},
-        selected = false,
-        onClick = { onNavigate(Route.MailEditor) },
-    )
-}
-
-@Composable
-fun DrawerBottom(onNavigate: (Route) -> Unit) {
-    HorizontalDivider()
-    NavigationDrawerItem(
-        shape = MaterialTheme.shapes.small,
-        label = { Text(text = "Manage Accounts") },
-        // icon = { Icon(imageVector = mail.icon, contentDescription = mail.title) },
-        selected = false,
-        badge = { /*if (!mail.isSaved) Text(text = "*")*/ },
-        onClick = { onNavigate(Route.ManageAccounts) },
-    )
-    NavigationDrawerItem(
-        shape = MaterialTheme.shapes.small,
-        label = { Text(text = "Settings") },
-        // icon = { Icon(imageVector = mail.icon, contentDescription = mail.title) },
-        selected = false,
-        badge = { /*if (!mail.isSaved) Text(text = "*")*/ },
-        onClick = { onNavigate(Route.Settings) },
-    )
-}
-
-
-@Preview
-@Composable
-fun ColumnScope.DrawerMails(/*nav: NavHostController*/) {
-    Text("DrawerMails")
-
-    /*
-    val userVm = koinInject<AccountsViewModel>()
-    val drwVm = koinViewModel<DrawerViewModel>()
-
-    val users by userVm.users.collectAsState(initial = emptyList())
-    val selectedFolder by drwVm.selectedUserFolder.collectAsState()
-    val expandedUsers by drwVm.expandedUsers.collectAsState()
-
-    LazyColumn(modifier = Modifier.weight(1f)) {
-        items(users) { user ->
-            val userInfo = user.userInfo
-            val isExpanded = expandedUsers.contains(user)
-            NavigationDrawerItem(
-                selected = false,
-                shape = MaterialTheme.shapes.small,
-                label = {
-                    Column {
-                        Text(text = userInfo.name)
-                        Text(
-                            text = userInfo.email,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                },
-                icon = {
-                    Icon(
-                        painter = painterResource(Res.drawable.google), contentDescription = "MailIcon",
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                badge = {
-                    val arrow = if (isExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown
-                    Icon(arrow, contentDescription = "Expand folder arrow")
-                },
-                onClick = {
-                    userVm.selectUser(user)
-                    nav.navigate(MailsRoute)
-                    drwVm.toggleUserExpansion(user)
-                },
+    // Takes the free space, so the bottom items stay at the bottom; scrolls when there are many accounts.
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        if (users.isEmpty()) {
+            Text(
+                "No accounts yet",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(16.dp),
             )
-            AnimatedVisibility(visible = isExpanded) {
-                Column {
-                    Folder.entries.forEach { folder ->
-                        val isSelected = user to folder == selectedFolder
-                        NavigationDrawerItem(
-                            shape = MaterialTheme.shapes.small,
-                            label = { Text(text = folder.label) },
-                            icon = {
-                                Spacer(Modifier.width(20.dp))
-                                Icon(imageVector = folder.icon, contentDescription = folder.contentDesc)
-                            },
-                            selected = isSelected,
-                            badge = { *//*Unread amount?*//* },
-                            onClick = {
-                                userVm.selectUser(user)
-                                drwVm.selectFolder(user, folder)
-                            },
-                        )
-                    }
+        }
+        val openFolder = current as? Route.MailsRoute
+        users.forEach { user ->
+            key(user.id) {
+                AccountItem(
+                    user = user,
+                    openFolder = openFolder?.takeIf { it.userId == user.id }?.folder,
+                    onOpenFolder = { folder -> onNavigate(Route.MailsRoute(user.id, folder)) },
+                )
+            }
+        }
+    }
+
+    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    DrawerItem("Manage accounts", FeatherIcons.Users, selected = current == Route.ManageAccounts) {
+        onNavigate(Route.ManageAccounts)
+    }
+    DrawerItem("Settings", FeatherIcons.Settings, selected = current == Route.Settings) {
+        onNavigate(Route.Settings)
+    }
+}
+
+/** An account row that opens and closes its folder list. [openFolder] is this account's folder on screen, if any. */
+@Composable
+private fun AccountItem(user: User, openFolder: Folder?, onOpenFolder: (Folder) -> Unit) {
+    // Starts open when one of its folders is on screen; afterwards only the chevron row toggles it.
+    var expanded by rememberSaveable { mutableStateOf(openFolder != null) }
+
+    NavigationDrawerItem(
+        shape = MaterialTheme.shapes.small,
+        icon = {
+            Image(
+                painter = painterResource(user.provider.logo),
+                contentDescription = user.provider.label,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        label = {
+            Column {
+                Text(user.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    user.email,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        badge = {
+            Icon(
+                if (expanded) FeatherIcons.ChevronUp else FeatherIcons.ChevronDown,
+                contentDescription = if (expanded) "Hide folders" else "Show folders",
+            )
+        },
+        selected = false,
+        onClick = { expanded = !expanded },
+    )
+    AnimatedVisibility(visible = expanded) {
+        Column(Modifier.padding(start = 12.dp)) {
+            Folder.entries.forEach { folder ->
+                DrawerItem(folder.label(user.provider), folder.icon, selected = folder == openFolder) {
+                    onOpenFolder(
+                        folder
+                    )
                 }
             }
         }
-    }*/
+    }
 }
 
+@Composable
+private fun DrawerItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    NavigationDrawerItem(
+        shape = MaterialTheme.shapes.small,
+        label = { Text(label) },
+        icon = { Icon(icon, contentDescription = null) },
+        selected = selected,
+        onClick = onClick,
+    )
+}
 
+/** Full-color brand logo, so it's drawn with [Image] instead of a tinted [Icon]. */
+private val MailProvider.logo: DrawableResource
+    get() = when (this) {
+        MailProvider.GOOGLE -> Res.drawable.google
+        MailProvider.OUTLOOK -> Res.drawable.microsoft
+    }
+
+private val Folder.icon: ImageVector
+    get() = when (this) {
+        Folder.INBOX -> FeatherIcons.Inbox
+        Folder.SENT -> FeatherIcons.Send
+        Folder.DRAFTS -> FeatherIcons.FileText
+        Folder.SPAM -> FeatherIcons.AlertOctagon
+        Folder.TRASH -> FeatherIcons.Trash2
+    }
