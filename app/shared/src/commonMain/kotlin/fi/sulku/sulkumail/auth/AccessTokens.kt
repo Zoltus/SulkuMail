@@ -45,17 +45,19 @@ class TokenEndpoint(
 /**
  * Access tokens for accounts whose refresh token the app keeps itself (desktop, Android browser
  * sign-in). Refresh tokens are encrypted by KSafe, with its key in the OS secret store; access
- * tokens stay in memory until shortly before they expire.
+ * tokens stay in memory until shortly before they expire. Each platform subclasses it with its
+ * own KSafe and token endpoints.
  */
-class OAuthAccessTokens(
+abstract class OAuthAccessTokens(
     private val http: HttpClient,
     private val refreshTokens: KSafe,
-    private val endpoint: (MailProvider) -> TokenEndpoint,
-) : AccessTokens {
+) {
     private val lock = Mutex()
     private val cache = mutableMapOf<UserId, Pair<String, Instant>>()
 
-    override suspend fun get(user: User): String =
+    protected abstract fun endpoint(provider: MailProvider): TokenEndpoint
+
+    suspend fun get(user: User): String =
         getOrNull(user) ?: error("Sign in to ${user.email} again")
 
     /** Null when no refresh token is stored for [user], e.g. it was signed in with a platform SDK. */
@@ -81,7 +83,7 @@ class OAuthAccessTokens(
         lock.withLock { cache.remove(user.id) }
     }
 
-    override suspend fun forget(user: User) {
+    suspend fun forget(user: User) {
         lock.withLock { cache.remove(user.id) }
         refreshTokens.delete(key(user.id))
     }

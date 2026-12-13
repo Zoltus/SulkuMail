@@ -14,6 +14,7 @@ import net.openid.appauth.AuthorizationService
 import net.openid.appauth.AuthorizationServiceConfiguration
 import net.openid.appauth.ResponseTypeValues
 import net.openid.appauth.TokenResponse
+import org.koin.core.annotation.Single
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import androidx.core.net.toUri
@@ -23,9 +24,10 @@ import androidx.core.net.toUri
  * without adding it to the phone. AppAuth handles PKCE and the redirect back to the app.
  * Unlike [AndroidGoogleAuthProvider], the app owns this account's refresh token.
  */
+@Single
 internal class AndroidGoogleBrowserAuthProvider(
     private val context: Context,
-    private val tokens: OAuthAccessTokens,
+    private val tokens: GoogleBrowserAccessTokens,
 ) : AuthProvider {
     override val provider = MailProvider.GOOGLE
     override val description = "Any Google account"
@@ -75,14 +77,8 @@ internal class AndroidGoogleBrowserAuthProvider(
             }
         }
 
-    companion object {
-        /** For refreshing this sign-in's access token; Android clients have no secret. */
-        val endpoint = TokenEndpoint(
-            tokenUrl = "https://oauth2.googleapis.com/token",
-            clientId = BuildConfig.GOOGLE_ANDROID_CLIENT_ID,
-        )
-
-        private val GOOGLE = AuthorizationServiceConfiguration(
+    private companion object {
+        val GOOGLE = AuthorizationServiceConfiguration(
             "https://accounts.google.com/o/oauth2/v2/auth".toUri(),
             "https://oauth2.googleapis.com/token".toUri(),
         )

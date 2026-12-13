@@ -19,6 +19,7 @@ import fi.sulku.sulkumail.data.model.User
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import org.koin.core.annotation.Single
 import java.io.File
 import java.net.URLEncoder
 import kotlin.coroutines.resume
@@ -28,6 +29,7 @@ import kotlin.coroutines.resumeWithException
  * Microsoft sign-in with MSAL. Uses the Microsoft Authenticator app when installed, otherwise an
  * in-app WebView, so the browser never opens. MSAL keeps and refreshes the tokens itself.
  */
+@Single
 internal class AndroidOutlookAuthProvider(private val context: Context) : AuthProvider {
     override val provider = MailProvider.OUTLOOK
 

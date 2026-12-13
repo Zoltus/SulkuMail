@@ -17,11 +17,13 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import fi.sulku.sulkumail.BuildConfig
 import fi.sulku.sulkumail.data.model.User
 import kotlinx.coroutines.tasks.await
+import org.koin.core.annotation.Single
 
 /**
  * Native Google sign-in: the "Sign in with Google" dialog picks the account, then Google Play services'
  * consent sheet grants Gmail access. No browser. Play services keeps and refreshes the tokens itself.
  */
+@Single
 internal class AndroidGoogleAuthProvider(private val context: Context) : AuthProvider {
     override val provider = MailProvider.GOOGLE
     override val description = "Account on this phone"

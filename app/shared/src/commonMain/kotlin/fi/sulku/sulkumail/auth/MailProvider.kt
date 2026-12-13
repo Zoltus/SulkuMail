@@ -26,5 +26,5 @@ interface AuthProvider {
     suspend fun signIn(): User?
 }
 
-/** The sign-in options this platform offers, in the order they're shown. Each platform's entry point registers its own. */
-class AuthProviders(val options: List<AuthProvider>)
+/** The sign-in options this platform offers, in the order they're shown. Each platform subclasses it as a `@Single`. */
+open class AuthProviders(val options: List<AuthProvider>)

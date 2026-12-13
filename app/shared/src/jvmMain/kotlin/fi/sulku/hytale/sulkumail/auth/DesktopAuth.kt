@@ -4,14 +4,13 @@ import eu.anifantakis.lib.ksafe.KSafe
 import fi.sulku.sulkumail.BuildConfig
 import fi.sulku.sulkumail.data.model.User
 import io.ktor.client.HttpClient
-import org.koin.dsl.bind
-import org.koin.dsl.module
+import org.koin.core.annotation.Single
 
 /** Desktop sign-in: the same browser flow for every provider, only the [OAuthClient] differs. */
 internal class DesktopAuthProvider(
     override val provider: MailProvider,
     private val http: HttpClient,
-    private val tokens: OAuthAccessTokens,
+    private val tokens: DesktopAccessTokens,
 ) : AuthProvider {
 
     override suspend fun signIn(): User? {
@@ -46,7 +45,13 @@ private fun oauthClient(provider: MailProvider) = when (provider) {
 
 private fun config(value: String, key: String) = value.ifBlank { error("Set $key in local.properties") }
 
-internal fun desktopAuthModule() = module {
-    single { OAuthAccessTokens(get(), KSafe(fileName = "tokens")) { oauthClient(it).endpoint } } bind AccessTokens::class
-    single { AuthProviders(MailProvider.entries.map { DesktopAuthProvider(it, get(), get()) }) }
+/** Every desktop account keeps its refresh token here. */
+@Single
+internal class DesktopAccessTokens(http: HttpClient) : OAuthAccessTokens(http, KSafe(fileName = "tokens")), AccessTokens {
+    override fun endpoint(provider: MailProvider) = oauthClient(provider).endpoint
 }
+
+// AuthProviders is an open class, which Koin doesn't bind automatically (only interfaces and abstract classes).
+@Single(binds = [AuthProviders::class])
+internal class DesktopAuthProviders(http: HttpClient, tokens: DesktopAccessTokens) :
+    AuthProviders(MailProvider.entries.map { DesktopAuthProvider(it, http, tokens) })
