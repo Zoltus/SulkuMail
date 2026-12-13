@@ -1,7 +1,6 @@
 package fi.sulku.hytale.sulkumail
 
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -16,6 +15,7 @@ import fi.sulku.hytale.sulkumail.navigation.Route
 import fi.sulku.hytale.sulkumail.screens.manage_accounts.ManageAccounts
 import fi.sulku.hytale.sulkumail.screens.settings.SettingsScreen
 import fi.sulku.hytale.sulkumail.sidedrawer.SideDrawer
+import fi.sulku.hytale.sulkumail.theme.AppTheme
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import org.koin.compose.viewmodel.koinViewModel
@@ -23,7 +23,7 @@ import org.koin.compose.viewmodel.koinViewModel
 @Preview
 @Composable
 fun App() {
-    MaterialTheme {
+    AppTheme {
         NavigationRoot()
     }
 }

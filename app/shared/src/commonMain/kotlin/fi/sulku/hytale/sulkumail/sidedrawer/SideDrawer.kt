@@ -39,7 +39,10 @@ fun SideDrawer(
         if (maxWidth >= PermanentDrawerMinWidth) {
             PermanentNavigationDrawer(
                 drawerContent = {
-                    PermanentDrawerSheet(Modifier.width(DrawerWidth)) {
+                    PermanentDrawerSheet(
+                        modifier = Modifier.width(DrawerWidth),
+                        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
                         DrawerContent(onNavigate = backStack::navigateTo)
                     }
                 },
@@ -49,7 +52,10 @@ fun SideDrawer(
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 drawerContent = {
-                    ModalDrawerSheet(Modifier.width(DrawerWidth)) {
+                    ModalDrawerSheet(
+                        modifier = Modifier.width(DrawerWidth),
+                        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
                         DrawerContent(onNavigate = { route ->
                             backStack.navigateTo(route)
                             scope.launch { drawerState.close() }
