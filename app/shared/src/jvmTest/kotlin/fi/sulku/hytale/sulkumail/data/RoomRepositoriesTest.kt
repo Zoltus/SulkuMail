@@ -1,10 +1,13 @@
 package fi.sulku.hytale.sulkumail.data
 
 import androidx.room.Room
+import fi.sulku.hytale.sulkumail.auth.MailProvider
 import fi.sulku.hytale.sulkumail.data.local.SulkuMailDatabase
 import fi.sulku.hytale.sulkumail.data.local.createDatabase
 import fi.sulku.hytale.sulkumail.data.model.Mail
+import fi.sulku.hytale.sulkumail.data.model.MailId
 import fi.sulku.hytale.sulkumail.data.model.User
+import fi.sulku.hytale.sulkumail.data.model.UserId
 import fi.sulku.hytale.sulkumail.data.repositories.RoomMailRepository
 import fi.sulku.hytale.sulkumail.data.repositories.RoomUserRepository
 import fi.sulku.hytale.sulkumail.data.repositories.MailRepository
@@ -33,8 +36,8 @@ class RoomRepositoriesTest {
     private lateinit var users: RoomUserRepository
     private lateinit var mails: RoomMailRepository
 
-    private val alice = User("google:alice", "google", "alice@example.com", "Alice")
-    private val bob = User("google:bob", "google", "bob@example.com", "Bob")
+    private val alice = User(UserId("GOOGLE:alice"), MailProvider.GOOGLE, "alice@example.com", "Alice")
+    private val bob = User(UserId("GOOGLE:bob"), MailProvider.GOOGLE, "bob@example.com", "Bob")
 
     @BeforeTest
     fun setUp() {
@@ -59,7 +62,7 @@ class RoomRepositoriesTest {
             userRepository.createUser(alice)
             mailRepository.saveMails(alice.id, listOf(message(alice.id)))
             assertEquals(alice, users.getUser(alice.id))
-            assertEquals(message(alice.id), mails.getMail(alice.id, "message-1"))
+            assertEquals(message(alice.id), mails.getMail(alice.id, MailId("message-1")))
         } finally {
             application.close()
         }
@@ -85,16 +88,16 @@ class RoomRepositoriesTest {
         mails.saveMails(alice.id, listOf(message(alice.id)))
         mails.saveMails(bob.id, listOf(message(bob.id)))
 
-        mails.setRead(alice.id, "message-1", true)
-        mails.setStarred(alice.id, "message-1", true)
-        assertTrue(mails.getMail(alice.id, "message-1")!!.isRead)
-        assertTrue(mails.getMail(alice.id, "message-1")!!.isStarred)
-        assertFalse(mails.getMail(bob.id, "message-1")!!.isRead)
-        assertFalse(mails.getMail(bob.id, "message-1")!!.isStarred)
+        mails.setRead(alice.id, MailId("message-1"), true)
+        mails.setStarred(alice.id, MailId("message-1"), true)
+        assertTrue(mails.getMail(alice.id, MailId("message-1"))!!.isRead)
+        assertTrue(mails.getMail(alice.id, MailId("message-1"))!!.isStarred)
+        assertFalse(mails.getMail(bob.id, MailId("message-1"))!!.isRead)
+        assertFalse(mails.getMail(bob.id, MailId("message-1"))!!.isStarred)
 
-        mails.removeMail(alice.id, "message-1")
-        assertNull(mails.getMail(alice.id, "message-1"))
-        assertEquals(message(bob.id), mails.getMail(bob.id, "message-1"))
+        mails.removeMail(alice.id, MailId("message-1"))
+        assertNull(mails.getMail(alice.id, MailId("message-1")))
+        assertEquals(message(bob.id), mails.getMail(bob.id, MailId("message-1")))
         mails.saveMails(alice.id, listOf(message(alice.id)))
         mails.clearMail(alice.id)
         assertTrue(mails.observeMails(alice.id).first().isEmpty())
@@ -125,7 +128,7 @@ class RoomRepositoriesTest {
             bcc = listOf("hidden@example.com"),
             labels = listOf("INBOX", "Label with \"quotes\" and , commas"),
         )
-        val newer = message(alice.id).copy(id = "message-2", receivedAtEpochMillis = 200)
+        val newer = message(alice.id).copy(id = MailId("message-2"), receivedAtEpochMillis = 200)
         mails.saveMails(alice.id, listOf(newer, older))
         assertEquals(listOf(newer, older), mails.observeMails(alice.id).first())
 
@@ -147,7 +150,7 @@ class RoomRepositoriesTest {
                 mails.observeMails(alice.id).first { it.any(Mail::isRead) }
             }
             mails.saveMails(alice.id, listOf(message(alice.id)))
-            mails.setRead(alice.id, "message-1", true)
+            mails.setRead(alice.id, MailId("message-1"), true)
             assertTrue(messages.await().single().isRead)
         }
     }
@@ -182,7 +185,7 @@ class RoomRepositoriesTest {
             val reopened = createDatabase(Room.databaseBuilder<SulkuMailDatabase>(name = path.toString()))
             try {
                 assertEquals(alice, RoomUserRepository(reopened.userDao()).getUser(alice.id))
-                assertEquals(message(alice.id), RoomMailRepository(reopened.mailDao()).getMail(alice.id, "message-1"))
+                assertEquals(message(alice.id), RoomMailRepository(reopened.mailDao()).getMail(alice.id, MailId("message-1")))
             } finally {
                 reopened.close()
             }
@@ -192,9 +195,9 @@ class RoomRepositoriesTest {
         }
     }
 
-    private fun message(userId: String) = Mail(
+    private fun message(userId: UserId) = Mail(
         userId = userId,
-        id = "message-1",
+        id = MailId("message-1"),
         sender = "sender@example.com",
         recipients = listOf("recipient@example.com"),
         subject = "Hello",
