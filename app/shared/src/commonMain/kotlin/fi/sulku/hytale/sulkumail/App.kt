@@ -3,6 +3,8 @@ package fi.sulku.hytale.sulkumail
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation3.runtime.NavEntry
@@ -12,6 +14,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import fi.sulku.hytale.sulkumail.navigation.Route
+import fi.sulku.hytale.sulkumail.screens.mails.MailsScreen
 import fi.sulku.hytale.sulkumail.screens.manage_accounts.ManageAccounts
 import fi.sulku.hytale.sulkumail.screens.settings.SettingsScreen
 import fi.sulku.hytale.sulkumail.sidedrawer.SideDrawer
@@ -52,9 +55,12 @@ fun NavigationRoot(
         Route.Settings
     )
 
+    val users by accountsViewModel.users.collectAsState()
+
     SideDrawer(
         backStack = backStack,
-        drawerState = drawerState
+        drawerState = drawerState,
+        users = users,
     ) {
         NavDisplay(
             modifier = modifier,
@@ -68,7 +74,9 @@ fun NavigationRoot(
                     is Route.Settings -> NavEntry(key) { SettingsScreen(viewModel = accountsViewModel) }
                     is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
                     is Route.MailEditor -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailEditorScreen()*/ }
-                    is Route.MailsRoute -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailsScreen()*/ }
+                    is Route.MailsRoute -> NavEntry(key) {
+                        MailsScreen(user = users.find { it.id == key.userId }, folder = key.folder)
+                    }
                     is Route.MailRoute -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailScreen() */ }
                     else -> error("Unknown route: $key")
                 }

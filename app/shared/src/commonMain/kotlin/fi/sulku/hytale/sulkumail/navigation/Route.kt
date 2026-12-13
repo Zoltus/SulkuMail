@@ -2,7 +2,9 @@ package fi.sulku.hytale.sulkumail.navigation
 
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import fi.sulku.hytale.sulkumail.data.model.Folder
 import fi.sulku.hytale.sulkumail.data.model.MailId
+import fi.sulku.hytale.sulkumail.data.model.UserId
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -10,7 +12,8 @@ sealed interface Route : NavKey {
     @Serializable data object Settings : Route
     @Serializable data object ManageAccounts : Route
     @Serializable data object MailEditor : Route
-    @Serializable data object MailsRoute : Route
+    /** The mail list of one account's [folder]. */
+    @Serializable data class MailsRoute(val userId: UserId, val folder: Folder) : Route
     @Serializable data class MailRoute(val mailId: MailId) : Route
 }
 
