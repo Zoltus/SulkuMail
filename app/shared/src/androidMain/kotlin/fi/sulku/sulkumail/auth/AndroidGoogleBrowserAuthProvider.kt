@@ -1,7 +1,6 @@
 package fi.sulku.sulkumail.auth
 
 import android.content.Context
-import android.net.Uri
 import fi.sulku.sulkumail.BuildConfig
 import fi.sulku.sulkumail.data.model.User
 import kotlinx.coroutines.Dispatchers
