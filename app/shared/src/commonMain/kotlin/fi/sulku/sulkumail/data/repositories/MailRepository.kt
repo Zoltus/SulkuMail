@@ -27,6 +27,8 @@ interface MailRepository {
     /** Stores a downloaded body; the mail opens offline after this. */
     suspend fun saveContent(userId: UserId, id: MailId, content: MailContent)
 
+    suspend fun saveSummary(userId: UserId, id: MailId, summary: String)
+
     /** Atomically inserts or updates a batch for an existing account. */
     suspend fun saveMails(userId: UserId, mails: List<Mail>)
 
@@ -64,6 +66,9 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
         }
         if (mails.isNotEmpty()) mailDao.upsert(mails)
     }
+    override suspend fun saveSummary(userId: UserId, id: MailId, summary: String) =
+        mailDao.setSummary(userId, id, summary)
+
     override suspend fun setRead(userId: UserId, id: MailId, isRead: Boolean) =
         mailDao.setRead(userId, id, isRead)
 

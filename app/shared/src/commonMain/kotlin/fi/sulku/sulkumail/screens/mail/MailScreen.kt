@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ fun MailScreen(
 ) {
     val mail by viewModel.mail.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
+    val summaryState by viewModel.summaryState.collectAsStateWithLifecycle()
 
     Column(modifier.fillMaxSize()) {
         Row(
@@ -74,12 +76,16 @@ fun MailScreen(
         if (downloadState == SyncState.Syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
         else Spacer(Modifier.height(4.dp))
 
-        mail?.let { MailContent(it, downloadState, onRetry = viewModel::downloadContent) }
+        mail?.let {
+            MailContent(it, downloadState, onRetry = viewModel::downloadContent) {
+                Summary(it, summaryState, onSummarize = viewModel::summarize)
+            }
+        }
     }
 }
 
 @Composable
-private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Unit) {
+private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Unit, summary: @Composable () -> Unit) {
     // Asked again for each mail; loading them tells the sender the mail was opened.
     var allowRemoteContent by rememberSaveable(mail.id.value) { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
@@ -101,6 +107,7 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
                 }
             }
             mail.attachments.forEach { AttachmentRow(it) }
+            summary()
             (downloadState as? SyncState.Error)?.let {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(it.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
@@ -137,6 +144,33 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
                     mail.body ?: mail.preview,
                     color = if (mail.body == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
+            }
+        }
+    }
+}
+
+/** The AI summary, or the button to make one once the body is downloaded. */
+@Composable
+private fun Summary(mail: Mail, state: SyncState, onSummarize: () -> Unit) {
+    if (mail.body == null) return
+    Column(Modifier.padding(top = 8.dp)) {
+        mail.summary?.let {
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
+                SelectionContainer { Text(it, Modifier.padding(12.dp)) }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            when (state) {
+                SyncState.Syncing -> Text(
+                    "Summarizing...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+                else -> TextButton(onClick = onSummarize) { Text(if (mail.summary == null) "Summarize" else "Summarize again") }
+            }
+            (state as? SyncState.Error)?.let {
+                Text(it.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         }
     }

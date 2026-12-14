@@ -3,7 +3,9 @@ package fi.sulku.sulkumail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.remote.ai.AiException
 import fi.sulku.sulkumail.data.repositories.MailRepository
+import fi.sulku.sulkumail.data.repositories.MailSummaryRepository
 import fi.sulku.sulkumail.data.repositories.MailSyncRepository
 import fi.sulku.sulkumail.data.repositories.UserRepository
 import fi.sulku.sulkumail.navigation.Route
@@ -24,6 +26,7 @@ class MailViewModel(
     private val mailRepo: MailRepository,
     private val userRepo: UserRepository,
     private val mailSync: MailSyncRepository,
+    private val summaries: MailSummaryRepository,
 ) : ViewModel() {
 
     /** Null until the cache is read, or once the mail is removed. */
@@ -33,7 +36,11 @@ class MailViewModel(
     val downloadState: StateFlow<SyncState>
         field = MutableStateFlow<SyncState>(SyncState.Idle)
 
+    val summaryState: StateFlow<SyncState>
+        field = MutableStateFlow<SyncState>(SyncState.Idle)
+
     private var download: Job? = null
+    private var summarizing: Job? = null
 
     init {
         downloadContent()
@@ -52,6 +59,21 @@ class MailViewModel(
             } catch (e: Exception) {
                 ensureActive() // Cancelled: rethrow instead of showing an error.
                 SyncState.Error(e.message ?: "Downloading the mail failed")
+            }
+        }
+    }
+
+    /** Asks the AI server for a summary; a new one replaces the old. */
+    fun summarize() {
+        val mail = mail.value ?: return
+        if (summarizing?.isActive == true || mail.body == null) return
+        summarizing = viewModelScope.launch {
+            summaryState.value = SyncState.Syncing
+            summaryState.value = try {
+                summaries.summarize(mail)
+                SyncState.Idle
+            } catch (e: AiException) {
+                SyncState.Error(e.message.orEmpty())
             }
         }
     }

@@ -44,4 +44,6 @@ data class Mail(
     val bodyHtml: String? = null,
     /** Lightweight attachment metadata, known once [body] is downloaded. */
     @ColumnInfo(defaultValue = "[]") val attachments: List<Attachment> = emptyList(),
+    /** AI summary of [body], kept so it's made only once. */
+    val summary: String? = null,
 )

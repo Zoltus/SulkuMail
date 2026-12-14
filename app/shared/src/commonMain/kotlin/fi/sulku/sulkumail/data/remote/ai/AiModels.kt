@@ -1,11 +1,17 @@
 package fi.sulku.sulkumail.data.remote.ai
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 // JSON shapes of the OpenAI chat completions API, only the fields the app uses.
 
 @Serializable
-internal class ChatRequest(val model: String, val messages: List<ChatMessage>)
+internal data class ChatRequest(
+    val model: String,
+    val messages: List<ChatMessage>,
+    /** "none" skips a reasoning model's thinking step; left out (null) when the server rejects it. */
+    @SerialName("reasoning_effort") val reasoningEffort: String? = null,
+)
 
 @Serializable
 internal class ChatMessage(val role: String, val content: String? = null)

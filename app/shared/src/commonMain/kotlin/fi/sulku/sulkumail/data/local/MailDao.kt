@@ -33,6 +33,9 @@ interface MailDao {
     @Query("UPDATE mails SET body = :body, bodyHtml = :bodyHtml, attachments = :attachments WHERE userId = :userId AND id = :id")
     suspend fun setContent(userId: UserId, id: MailId, body: String, bodyHtml: String?, attachments: List<Attachment>)
 
+    @Query("UPDATE mails SET summary = :summary WHERE userId = :userId AND id = :id")
+    suspend fun setSummary(userId: UserId, id: MailId, summary: String)
+
     @Query("UPDATE mails SET isRead = :isRead WHERE userId = :userId AND id = :id")
     suspend fun setRead(userId: UserId, id: MailId, isRead: Boolean)
 
