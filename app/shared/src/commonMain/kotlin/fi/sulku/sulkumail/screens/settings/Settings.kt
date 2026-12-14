@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fi.sulku.sulkumail.AiSettingsViewModel
 import fi.sulku.sulkumail.AiTest
 import fi.sulku.sulkumail.data.model.AiSettings
+import fi.sulku.sulkumail.data.model.DEFAULT_SUMMARY_INSTRUCTIONS
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -45,7 +47,8 @@ private fun AiSettingsSection(modifier: Modifier = Modifier, viewModel: AiSettin
     var baseUrl by rememberSaveable(saved) { mutableStateOf(saved.baseUrl) }
     var model by rememberSaveable(saved) { mutableStateOf(saved.model) }
     var apiKey by rememberSaveable(saved) { mutableStateOf(saved.apiKey) }
-    val edited = AiSettings(baseUrl, model, apiKey)
+    var instructions by rememberSaveable(saved) { mutableStateOf(saved.summaryInstructions) }
+    val edited = AiSettings(baseUrl, model, apiKey, instructions)
 
     Column(modifier.widthIn(max = 600.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("AI", style = MaterialTheme.typography.titleLarge)
@@ -70,6 +73,15 @@ private fun AiSettingsSection(modifier: Modifier = Modifier, viewModel: AiSettin
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
+        OutlinedTextField(
+            instructions, { instructions = it }, Modifier.fillMaxWidth(),
+            label = { Text("How to summarize") },
+            supportingText = { Text("Instructions to the AI, e.g. length, language or what to point out.") },
+            minLines = 3,
+        )
+        if (instructions != DEFAULT_SUMMARY_INSTRUCTIONS) {
+            TextButton(onClick = { instructions = DEFAULT_SUMMARY_INSTRUCTIONS }) { Text("Use the default") }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { viewModel.save(edited) }, enabled = edited != saved) { Text("Save") }
             OutlinedButton(onClick = { viewModel.test(edited) }, enabled = test != AiTest.Running) { Text("Test") }

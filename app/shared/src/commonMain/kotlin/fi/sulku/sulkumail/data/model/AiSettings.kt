@@ -14,4 +14,10 @@ data class AiSettings(
     val model: String = "qwen3.5:4b",
     /** Empty for local servers, which don't need one. */
     val apiKey: String = "",
+    /** How mail is summarized; the user can write their own. */
+    val summaryInstructions: String = DEFAULT_SUMMARY_INSTRUCTIONS,
 )
+
+const val DEFAULT_SUMMARY_INSTRUCTIONS =
+    "Summarize the email in 1 to 3 short sentences, in the email's own language. " +
+        "Mention anything the reader is asked to do, and any dates or deadlines. Write only the summary."
