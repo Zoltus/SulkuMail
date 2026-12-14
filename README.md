@@ -42,7 +42,8 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Per-account setting for how much history to fetch
 - [ ] Download only changes after the first fetch
 - [ ] Background fetching
-- [ ] Read full mails (HTML) with attachments
+- [x] Read full mails (HTML)
+- [ ] Download attachments
 - [ ] Mark as read, star and delete
 - [ ] Send mail
 - [ ] Search
@@ -51,7 +52,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Sidebar with each account's folders, Manage Accounts and Settings
 - [x] Manage Accounts: add and remove accounts
 - [x] Mail list with sender, subject, preview and date
-- [x] Mail view text
+- [x] Mail view with HTML, remote images blocked until allowed
 - [ ] Settings
 
 ## Project Setup

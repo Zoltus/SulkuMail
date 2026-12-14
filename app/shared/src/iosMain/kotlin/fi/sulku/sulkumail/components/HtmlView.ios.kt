@@ -1,0 +1,62 @@
+package fi.sulku.sulkumail.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.UIKitView
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.CoreGraphics.CGRectMake
+import platform.WebKit.WKNavigationAction
+import platform.WebKit.WKNavigationActionPolicy
+import platform.WebKit.WKNavigationDelegateProtocol
+import platform.WebKit.WKNavigationTypeLinkActivated
+import platform.WebKit.WKWebView
+import platform.WebKit.WKWebViewConfiguration
+import platform.darwin.NSObject
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun HtmlView(html: String, allowRemoteContent: Boolean, onLink: (url: String) -> Unit, modifier: Modifier) {
+    val page = remember(html, allowRemoteContent) { mailHtmlDocument(html, allowRemoteContent) }
+    val currentOnLink by rememberUpdatedState(onLink)
+    // WKWebView keeps only a weak reference to its delegate, so it's kept here.
+    val delegate = remember { MailNavigationDelegate { currentOnLink(it) } }
+    UIKitView(
+        factory = {
+            val configuration = WKWebViewConfiguration().apply {
+                defaultWebpagePreferences.allowsContentJavaScript = false
+            }
+            WKWebView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0), configuration = configuration).apply {
+                navigationDelegate = delegate
+            }
+        },
+        modifier = modifier,
+        update = { view ->
+            if (delegate.loadedPage != page) {
+                delegate.loadedPage = page
+                view.loadHTMLString(page, baseURL = null)
+            }
+        },
+    )
+}
+
+/** Hands clicked links out instead of opening them inside the mail view. */
+private class MailNavigationDelegate(private val onLink: (String) -> Unit) : NSObject(), WKNavigationDelegateProtocol {
+    var loadedPage: String? = null
+
+    override fun webView(
+        webView: WKWebView,
+        decidePolicyForNavigationAction: WKNavigationAction,
+        decisionHandler: (WKNavigationActionPolicy) -> Unit,
+    ) {
+        val url = decidePolicyForNavigationAction.request.URL?.absoluteString
+        if (decidePolicyForNavigationAction.navigationType == WKNavigationTypeLinkActivated && url != null) {
+            onLink(url)
+            decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
+        } else {
+            decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyAllow)
+        }
+    }
+}

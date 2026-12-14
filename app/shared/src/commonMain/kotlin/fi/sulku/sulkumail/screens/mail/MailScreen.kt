@@ -20,8 +20,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.FeatherIcons
@@ -29,6 +33,9 @@ import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Paperclip
 import fi.sulku.sulkumail.MailViewModel
 import fi.sulku.sulkumail.SyncState
+import fi.sulku.sulkumail.components.HtmlView
+import fi.sulku.sulkumail.components.hasRemoteContent
+import fi.sulku.sulkumail.components.isExternalLink
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.displayNameOf
@@ -73,39 +80,64 @@ fun MailScreen(
 
 @Composable
 private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 25.dp, vertical = 12.dp)) {
-        SelectionContainer {
-            Column {
-                Text(displayNameOf(mail.sender), style = MaterialTheme.typography.titleMedium)
-                Text(emailOf(mail.sender), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                AddressLine("To", mail.recipients)
-                AddressLine("Cc", mail.cc)
+    // Asked again for each mail; loading them tells the sender the mail was opened.
+    var allowRemoteContent by rememberSaveable(mail.id.value) { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(horizontal = 25.dp, vertical = 12.dp)) {
+            SelectionContainer {
+                Column {
+                    Text(displayNameOf(mail.sender), style = MaterialTheme.typography.titleMedium)
+                    Text(emailOf(mail.sender), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    AddressLine("To", mail.recipients)
+                    AddressLine("Cc", mail.cc)
+                    Text(
+                        formatDateTime(mail.receivedAtEpochMillis),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            mail.attachments.forEach { AttachmentRow(it) }
+            (downloadState as? SyncState.Error)?.let {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(it.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onRetry) { Text("Retry") }
+                }
+            }
+            if (mail.bodyHtml != null && !allowRemoteContent && hasRemoteContent(mail.bodyHtml)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Images from the internet are hidden.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { allowRemoteContent = true }) { Text("Load images") }
+                }
+            }
+        }
+        HorizontalDivider()
+
+        val bodyModifier = Modifier.weight(1f).fillMaxWidth()
+        if (mail.bodyHtml != null) {
+            // The web view scrolls by itself, so it fills the rest of the screen.
+            HtmlView(
+                html = mail.bodyHtml,
+                allowRemoteContent = allowRemoteContent,
+                onLink = { url -> if (isExternalLink(url)) runCatching { uriHandler.openUri(url) } },
+                modifier = bodyModifier,
+            )
+        } else {
+            // The preview stands in, dimmed, until the body is downloaded.
+            SelectionContainer(bodyModifier.verticalScroll(rememberScrollState()).padding(horizontal = 25.dp, vertical = 12.dp)) {
                 Text(
-                    formatDateTime(mail.receivedAtEpochMillis),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    mail.body ?: mail.preview,
+                    color = if (mail.body == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
             }
-        }
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-
-        (downloadState as? SyncState.Error)?.let {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(it.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                TextButton(onClick = onRetry) { Text("Retry") }
-            }
-        }
-        // The preview stands in, dimmed, until the body is downloaded.
-        SelectionContainer {
-            Text(
-                mail.body ?: mail.preview,
-                color = if (mail.body == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        if (mail.attachments.isNotEmpty()) {
-            HorizontalDivider(Modifier.padding(vertical = 12.dp))
-            mail.attachments.forEach { AttachmentRow(it) }
         }
     }
 }

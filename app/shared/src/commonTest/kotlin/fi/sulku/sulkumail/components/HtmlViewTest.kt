@@ -1,0 +1,37 @@
+package fi.sulku.sulkumail.components
+
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class HtmlViewTest {
+    @Test
+    fun detectsContentLoadedFromTheInternet() {
+        assertTrue(hasRemoteContent("""<img src="https://track.example.com/open.gif">"""))
+        assertTrue(hasRemoteContent("""<td background='http://example.com/bg.png'>"""))
+        assertTrue(hasRemoteContent("""<div style="background: url( //cdn.example.com/a.png )">"""))
+        assertTrue(hasRemoteContent("""<link rel="stylesheet" href="https://example.com/a.css">"""))
+    }
+
+    @Test
+    fun linksAndEmbeddedImagesAreNotRemoteContent() {
+        assertFalse(hasRemoteContent("""<a href="https://example.com">Read more</a>"""))
+        assertFalse(hasRemoteContent("""<img src="data:image/png;base64,AAAA"><img src="cid:logo">"""))
+    }
+
+    @Test
+    fun policyBlocksScriptsAndRemoteContentUntilAllowed() {
+        val blocked = mailHtmlDocument("<p>Hi</p>", allowRemoteContent = false)
+        assertTrue("default-src 'none'" in blocked)
+        assertFalse("https:" in blocked)
+        assertTrue("img-src data: https: http:" in mailHtmlDocument("<p>Hi</p>", allowRemoteContent = true))
+    }
+
+    @Test
+    fun onlyWebAndMailLinksLeaveTheApp() {
+        assertTrue(isExternalLink("https://example.com"))
+        assertTrue(isExternalLink("MAILTO:someone@example.com"))
+        assertFalse(isExternalLink("javascript:alert(1)"))
+        assertFalse(isExternalLink("file:///etc/passwd"))
+    }
+}

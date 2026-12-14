@@ -14,6 +14,16 @@ plugins {
     alias(libs.plugins.buildConfig)
 }
 
+val javafxPlatform: String = run {
+    val os = providers.systemProperty("os.name").get().lowercase()
+    val arm = providers.systemProperty("os.arch").get() == "aarch64"
+    when {
+        "win" in os -> "win"
+        "mac" in os -> if (arm) "mac-aarch64" else "mac"
+        else -> if (arm) "linux-aarch64" else "linux"
+    }
+}
+
 kotlin {
     listOf(
         iosArm64(),
@@ -114,6 +124,12 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.cio)
+
+            // JavaFX WebView shows HTML mail on desktop. Its jars hold native code per OS, so the
+            // build picks the current one; installers are built on each OS anyway.
+            listOf("base", "graphics", "controls", "media", "web", "swing").forEach {
+                implementation("org.openjfx:javafx-$it:${libs.versions.javafx.get()}:$javafxPlatform")
+            }
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
