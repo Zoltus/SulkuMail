@@ -1,37 +1,82 @@
-This is a Kotlin Multiplatform project targeting Android, iOS, Desktop (JVM).
+# SulkuMail
 
-* [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform, you need this
-  entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+SulkuMail is a free, local, cross-platform email client built with Kotlin Multiplatform and Compose Multiplatform, for Android, Desktop (Windows, macOS, Linux) and iOS.
 
-* [/app/shared](./app/shared/src) is for code that will be shared across your Compose Multiplatform applications. It contains several
-  subfolders:
-    - [commonMain](./app/shared/src/commonMain/kotlin) is for code that’s common for all targets.
-    - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name. For example, if you want
-      to use Apple’s CoreCrypto for the iOS part of your Kotlin app, the [iosMain](./app/shared/src/iosMain/kotlin) folder would be the
-      right place for such calls. Similarly, if you want to edit the Desktop (JVM) specific part,
-      the [jvmMain](./app/shared/src/jvmMain/kotlin)
-      folder is the appropriate location.
+It runs entirely on your device. There is no SulkuMail server and no SulkuMail account: the app talks directly to Gmail and Microsoft, your mail is cached in a local database, and your sign-in tokens are stored encrypted on the device.
 
+The project is at an early stage. The current focus is reading mail from Gmail and Outlook accounts; managing and sending mail come after that.
 
+## Technology Stack
+- Kotlin Multiplatform - Shared code for every platform
+- Compose Multiplatform + Material 3 - Shared UI
+- Navigation 3 - Navigation between screens
+- Ktor - HTTP client for the Gmail API and Microsoft Graph
+- Koin (annotations + compiler plugin) - Dependency injection with compile-time checks
+- Room + bundled SQLite - Local mail cache
+- KSafe - Encrypted storage for sign-in tokens
+- kotlinx.serialization & kotlinx-datetime
+- Google Credential Manager & Identity services - Native Android Google sign-in
+- AppAuth - Android browser sign-in for Google accounts not on the phone
+- MSAL - Native Android Microsoft sign-in
+- OAuth 2.0 with PKCE over a loopback redirect - Desktop sign-in for Google and Microsoft
 
-### Running the apps
+## Currently under work
+**Accounts**
+- [x] Google sign-in on Android (accounts on the phone)
+- [x] Google sign-in on Android for any account (browser)
+- [x] Outlook sign-in on Android
+- [x] Google and Outlook sign-in on desktop
+- [ ] Sign-in on iOS
+- [x] Account name, email and profile picture
+- [x] Multiple accounts
+- [x] Remove an account (also forgets its tokens)
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
+**Security & Storage**
+- [x] Encrypted refresh tokens on Android and desktop
+- [x] Silent access token refresh
+- [x] Local mail cache
 
-- Android app: `./gradlew :app:androidApp:assembleDebug`
-- Desktop app:
-    - Hot reload: `./gradlew :app:desktopApp:hotRun --auto`
-    - Standard run: `./gradlew :app:desktopApp:run`
-- iOS app: open the [/app/iosApp](./app/iosApp) directory in Xcode and run it from there.
+**Mail**
+- [x] Fetch Gmail mail from the last 10 days
+- [ ] Fetch Outlook mail
+- [ ] Per-account setting for how much history to fetch
+- [ ] Download only changes after the first fetch
+- [ ] Background fetching
+- [ ] Read full mails (HTML) with attachments
+- [ ] Mark as read, star and delete
+- [ ] Send mail
+- [ ] Search
 
-### Running tests
+**User Interface**
+- [x] Sidebar with each account's folders, Manage Accounts and Settings
+- [x] Manage Accounts: add and remove accounts
+- [x] Mail list with sender, subject, preview and date
+- [ ] Mail view
+- [ ] Settings
 
-Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
+## Project Setup
+1. Clone the repository
+    ```sh
+    git clone https://github.com/Zoltus/SulkuMail
+    ```
+2. Open the project in IntelliJ IDEA or Android Studio.
+3. Copy `local.properties.example` to `local.properties` in the project root and fill in your own OAuth client IDs. The example file explains which Google and Microsoft clients to create and where each value comes from:
+    ```properties
+    sulkumail.google.desktopClientId=
+    sulkumail.google.desktopClientSecret=
+    sulkumail.google.webClientId=
+    sulkumail.google.androidClientId=
+    sulkumail.microsoft.clientId=
+    sulkumail.microsoft.androidSignatureHash=
+    ```
 
-- Android tests: `./gradlew :app:shared:testAndroidHostTest`
-- Desktop tests: `./gradlew :app:shared:jvmTest`
-- iOS tests: `./gradlew :app:shared:iosSimulatorArm64Test`
+## Running
+- Android: `./gradlew :app:androidApp:assembleDebug`
+- Desktop: `./gradlew :app:desktopApp:run` (hot reload: `./gradlew :app:desktopApp:hotRun --auto`)
+- Desktop installer (MSI, DMG or DEB for the current OS): `./gradlew :app:desktopApp:packageReleaseDistributionForCurrentOS`
+- iOS: open [app/iosApp](./app/iosApp) in Xcode and run it from there.
 
----
-
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+## Tests
+- Desktop: `./gradlew :app:shared:jvmTest`
+- Android: `./gradlew :app:shared:testAndroidHostTest`
+- iOS: `./gradlew :app:shared:iosSimulatorArm64Test`
