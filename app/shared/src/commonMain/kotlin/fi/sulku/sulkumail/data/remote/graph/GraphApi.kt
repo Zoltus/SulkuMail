@@ -1,0 +1,124 @@
+package fi.sulku.sulkumail.data.remote.graph
+
+import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.UserId
+import fi.sulku.sulkumail.data.remote.MailApi
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.http.URLBuilder
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import org.koin.core.annotation.Single
+import kotlin.time.Instant
+
+/** Microsoft Graph v1.0 mail. Needs `Mail.ReadWrite`. */
+@Single
+class GraphApi(private val http: HttpClient) : MailApi {
+
+    /** Pages through the folder (headers and preview come with the list), saving uncached mail per page. */
+    override suspend fun fetchFolder(
+        accessToken: String,
+        userId: UserId,
+        folder: Folder,
+        since: Instant,
+        cachedIds: Set<MailId>,
+        save: suspend (List<Mail>) -> Unit,
+    ): Set<MailId> {
+        val serverIds = linkedSetOf<MailId>()
+        var next: String? = URLBuilder("$BASE/mailFolders/${folder.graphName}/messages").apply {
+            parameters.append("\$select", SELECT)
+            // Whole seconds: Graph's date literal doesn't take Kotlin's nanosecond precision.
+            parameters.append("\$filter", "receivedDateTime ge ${Instant.fromEpochSeconds(since.epochSeconds)}")
+            parameters.append("\$orderby", "receivedDateTime desc")
+            parameters.append("\$top", PAGE_SIZE.toString())
+        }.buildString()
+        while (next != null) {
+            val page: GraphMessagePage = http.get(next) {
+                bearerAuth(accessToken)
+                // IDs that stay the same when a message is moved to another folder.
+                header("Prefer", "IdType=\"ImmutableId\"")
+            }.body()
+            val mails = page.value.map { it.toMail(userId, folder) }
+            mails.mapTo(serverIds) { it.id }
+            save(mails.filter { it.id !in cachedIds })
+            next = page.nextLink
+        }
+        return serverIds
+    }
+
+    private fun GraphMessage.toMail(userId: UserId, folder: Folder) = Mail(
+        userId = userId,
+        id = MailId(id),
+        sender = from?.display().orEmpty(),
+        recipients = toRecipients.map { it.display() },
+        cc = ccRecipients.map { it.display() },
+        subject = subject.orEmpty(),
+        receivedAtEpochMillis = receivedDateTime?.let { Instant.parse(it).toEpochMilliseconds() } ?: 0,
+        labels = categories,
+        threadId = conversationId,
+        isRead = isRead,
+        isStarred = flag?.flagStatus == "flagged",
+        preview = bodyPreview.orEmpty(),
+        folder = folder,
+    )
+
+    /** `Name <address>` like a mail header, or the bare address when there's no separate name. */
+    private fun GraphRecipient.display(): String {
+        val address = emailAddress.address.orEmpty()
+        val name = emailAddress.name
+        return if (name.isNullOrBlank() || name == address) address else "$name <$address>"
+    }
+
+    private companion object {
+        const val BASE = "https://graph.microsoft.com/v1.0/me"
+        const val PAGE_SIZE = 100
+        const val SELECT = "id,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,flag," +
+            "conversationId,bodyPreview,categories"
+    }
+}
+
+/** Graph's well-known folder names. */
+private val Folder.graphName: String
+    get() = when (this) {
+        Folder.INBOX -> "inbox"
+        Folder.SENT -> "sentitems"
+        Folder.DRAFTS -> "drafts"
+        Folder.SPAM -> "junkemail"
+        Folder.TRASH -> "deleteditems"
+    }
+
+@Serializable
+private class GraphMessagePage(
+    val value: List<GraphMessage> = emptyList(),
+    @SerialName("@odata.nextLink") val nextLink: String? = null,
+)
+
+@Serializable
+private class GraphMessage(
+    val id: String,
+    val subject: String? = null,
+    val from: GraphRecipient? = null,
+    val toRecipients: List<GraphRecipient> = emptyList(),
+    val ccRecipients: List<GraphRecipient> = emptyList(),
+    /** ISO-8601, e.g. `2026-12-10T08:30:00Z`. */
+    val receivedDateTime: String? = null,
+    val isRead: Boolean = false,
+    val flag: GraphFlag? = null,
+    val conversationId: String? = null,
+    val bodyPreview: String? = null,
+    val categories: List<String> = emptyList(),
+)
+
+@Serializable
+private class GraphRecipient(val emailAddress: GraphEmailAddress)
+
+@Serializable
+private class GraphEmailAddress(val address: String? = null, val name: String? = null)
+
+@Serializable
+private class GraphFlag(val flagStatus: String? = null)

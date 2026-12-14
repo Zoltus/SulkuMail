@@ -38,7 +38,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 
 **Mail**
 - [x] Fetch Gmail mail from the last 10 days
-- [ ] Fetch Outlook mail
+- [x] Fetch Outlook mail from the last 10 days
 - [ ] Per-account setting for how much history to fetch
 - [ ] Download only changes after the first fetch
 - [ ] Background fetching

@@ -7,6 +7,7 @@ import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.MailApiException
 import fi.sulku.sulkumail.data.remote.gmail.GmailApi
+import fi.sulku.sulkumail.data.remote.graph.GraphApi
 import fi.sulku.sulkumail.data.remote.toMailApiException
 import io.ktor.client.plugins.ResponseException
 import org.koin.core.annotation.Provided
@@ -26,6 +27,7 @@ const val SYNC_DAYS = 10
 class MailSyncRepository(
     private val mails: MailRepository,
     private val gmail: GmailApi,
+    private val graph: GraphApi,
     @Provided private val accessTokens: AccessTokens,
 ) {
     /**
@@ -45,7 +47,7 @@ class MailSyncRepository(
     private suspend fun <T> remote(user: User, call: suspend (api: MailApi, accessToken: String) -> T): T {
         val api = when (user.provider) {
             MailProvider.GOOGLE -> gmail
-            MailProvider.OUTLOOK -> throw MailApiException("Fetching Outlook mail isn't supported yet")
+            MailProvider.OUTLOOK -> graph
         }
         return try {
             call(api, accessTokens.get(user))
