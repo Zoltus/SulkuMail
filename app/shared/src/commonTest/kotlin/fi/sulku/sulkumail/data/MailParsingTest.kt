@@ -3,7 +3,7 @@ package fi.sulku.sulkumail.data
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.model.emailOf
 import fi.sulku.sulkumail.data.model.splitAddresses
-import fi.sulku.sulkumail.data.remote.gmail.decodeHtmlEntities
+import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

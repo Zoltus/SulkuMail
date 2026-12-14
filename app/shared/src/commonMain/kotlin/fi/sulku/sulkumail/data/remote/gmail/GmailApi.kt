@@ -1,11 +1,16 @@
 package fi.sulku.sulkumail.data.remote.gmail
 
 import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.splitAddresses
 import fi.sulku.sulkumail.data.remote.MailApi
+import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
+import fi.sulku.sulkumail.data.remote.decodeText
+import fi.sulku.sulkumail.data.remote.htmlToText
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ClientRequestException
@@ -18,6 +23,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
 import org.koin.core.annotation.Single
+import kotlin.io.encoding.Base64
 import kotlin.time.Instant
 
 /** Gmail REST API v1. Needs the `gmail.modify` scope. */
@@ -74,6 +80,16 @@ class GmailApi(private val http: HttpClient) : MailApi {
         if (e.response.status == HttpStatusCode.NotFound) null else throw e
     }
 
+    /** The whole MIME tree in one request; attachment data stays on the server. */
+    override suspend fun fetchContent(accessToken: String, id: MailId): MailContent {
+        val message: GmailMessage = http.get("$BASE/messages/${id.value}") {
+            bearerAuth(accessToken)
+            parameter("format", "full")
+            parameter("fields", "id,payload") // not the labels and headers again
+        }.body()
+        return message.payload?.toContent() ?: MailContent("")
+    }
+
     private fun GmailMessage.toMail(userId: UserId, folder: Folder): Mail {
         val headers = payload?.headers.orEmpty().associate { it.name.lowercase() to it.value }
         return Mail(
@@ -111,15 +127,39 @@ private val Folder.gmailLabel: String
         Folder.TRASH -> "TRASH"
     }
 
-/** Gmail's snippet escapes HTML characters (`&#39;`, `&amp;`, ...); other text, emoji included, comes as is. */
-internal fun String.decodeHtmlEntities(): String = entity.replace(this) { match ->
-    val name = match.groupValues[1]
-    val code = if (name.startsWith('#')) name.drop(1).toIntOrNull()?.takeIf { it in 1..0xFFFF } else null
-    code?.toChar()?.toString() ?: namedEntities[name] ?: match.value
+/**
+ * The first text and HTML bodies (multipart/alternative puts both side by side) and the parts
+ * that are files. Images shown inside the HTML (`cid:` with a Content-ID) aren't listed as files.
+ */
+internal fun GmailPart.toContent(): MailContent {
+    val parts = flatten()
+    fun body(mimeType: String) = parts.firstNotNullOfOrNull { part ->
+        part.takeIf { it.mimeType.equals(mimeType, ignoreCase = true) && it.filename.isNullOrEmpty() }?.decodedData()
+    }
+    val html = body("text/html")
+    val attachments = parts.mapNotNull { part ->
+        val attachmentId = part.body?.attachmentId ?: return@mapNotNull null
+        val inline = part.header("Content-ID") != null &&
+            part.header("Content-Disposition")?.startsWith("attachment", ignoreCase = true) != true
+        if (part.filename.isNullOrEmpty() || inline) return@mapNotNull null
+        Attachment(attachmentId, part.filename, part.mimeType ?: "application/octet-stream", part.body.size)
+    }
+    return MailContent(text = body("text/plain") ?: html?.let(::htmlToText).orEmpty(), html = html, attachments = attachments)
 }
 
-private val entity = Regex("&(#[0-9]+|[a-zA-Z]+);")
-private val namedEntities = mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to " ")
+private fun GmailPart.flatten(): List<GmailPart> = listOf(this) + parts.flatMap { it.flatten() }
+
+private fun GmailPart.header(name: String) = headers.firstOrNull { it.name.equals(name, ignoreCase = true) }?.value
+
+/** The part's text in its own charset; Gmail has already undone the transfer encoding. */
+private fun GmailPart.decodedData(): String? {
+    val data = body?.data ?: return null
+    val charset = header("Content-Type")?.let { charsetParam.find(it)?.groupValues?.get(1) }
+    return decodeText(base64Url.decode(data), charset)
+}
+
+private val charsetParam = Regex("""(?i)charset\s*=\s*"?([^";\s]+)""")
+private val base64Url = Base64.UrlSafe.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL)
 
 @Serializable
 private class GmailMessageList(val messages: List<GmailMessageRef> = emptyList(), val nextPageToken: String? = null)
@@ -135,11 +175,22 @@ private class GmailMessage(
     val snippet: String? = null,
     /** Epoch millis as a string. */
     val internalDate: String? = null,
-    val payload: GmailPayload? = null,
+    val payload: GmailPart? = null,
 )
 
+/** A MIME part; the message itself is the root, multipart ones have [parts]. */
 @Serializable
-private class GmailPayload(val headers: List<GmailHeader> = emptyList())
+internal class GmailPart(
+    val mimeType: String? = null,
+    val filename: String? = null,
+    val headers: List<GmailHeader> = emptyList(),
+    val body: GmailBody? = null,
+    val parts: List<GmailPart> = emptyList(),
+)
+
+/** Small bodies come as base64url [data]; files have an [attachmentId] to download separately. */
+@Serializable
+internal class GmailBody(val data: String? = null, val attachmentId: String? = null, val size: Long = 0)
 
 @Serializable
-private class GmailHeader(val name: String, val value: String)
+internal class GmailHeader(val name: String, val value: String)

@@ -3,6 +3,7 @@ package fi.sulku.sulkumail.data.repositories
 import fi.sulku.sulkumail.data.local.MailDao
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +20,12 @@ interface MailRepository {
     suspend fun cachedIds(userId: UserId, folder: Folder): Set<MailId>
 
     suspend fun getMail(userId: UserId, id: MailId): Mail?
+
+    /** The cached mail, or null once it's removed. */
+    fun observeMail(userId: UserId, id: MailId): Flow<Mail?>
+
+    /** Stores a downloaded body; the mail opens offline after this. */
+    suspend fun saveContent(userId: UserId, id: MailId, content: MailContent)
 
     /** Atomically inserts or updates a batch for an existing account. */
     suspend fun saveMails(userId: UserId, mails: List<Mail>)
@@ -44,6 +51,11 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
     override suspend fun cachedIds(userId: UserId, folder: Folder): Set<MailId> = mailDao.getIds(userId, folder).toSet()
 
     override suspend fun getMail(userId: UserId, id: MailId): Mail? = mailDao.getMail(userId, id)
+
+    override fun observeMail(userId: UserId, id: MailId): Flow<Mail?> = mailDao.observeMail(userId, id)
+
+    override suspend fun saveContent(userId: UserId, id: MailId, content: MailContent) =
+        mailDao.setContent(userId, id, content.text, content.html, content.attachments)
 
     override suspend fun saveMails(userId: UserId, mails: List<Mail>) {
         require(userId.value.isNotBlank()) { "User ID must not be blank" }

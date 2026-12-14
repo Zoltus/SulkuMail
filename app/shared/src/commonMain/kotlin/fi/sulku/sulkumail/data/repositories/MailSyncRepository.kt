@@ -3,6 +3,7 @@ package fi.sulku.sulkumail.data.repositories
 import fi.sulku.sulkumail.auth.AccessTokens
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.MailApiException
@@ -37,6 +38,11 @@ class MailSyncRepository(
             mails.saveMails(user.id, it)
         }
         mails.removeMails(user.id, cachedIds - serverIds)
+    }
+
+    /** Downloads the mail's body and attachment details into the cache. */
+    suspend fun downloadContent(user: User, id: MailId) = remote(user) { api, accessToken ->
+        mails.saveContent(user.id, id, api.fetchContent(accessToken, id))
     }
 
     /** Runs [call] with the account's API and a fresh access token; HTTP errors become [MailApiException]. */

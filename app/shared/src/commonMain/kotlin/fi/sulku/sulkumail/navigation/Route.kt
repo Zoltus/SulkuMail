@@ -14,7 +14,8 @@ sealed interface Route : NavKey {
     @Serializable data object MailEditor : Route
     /** The mail list of one account's [folder]. */
     @Serializable data class MailsRoute(val userId: UserId, val folder: Folder) : Route
-    @Serializable data class MailRoute(val mailId: MailId) : Route
+    /** One mail; IDs are only unique within an account. */
+    @Serializable data class MailRoute(val userId: UserId, val mailId: MailId) : Route
 }
 
 /** Opens [route], unless it's already the current screen, so repeated clicks don't stack copies. */

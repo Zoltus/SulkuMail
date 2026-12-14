@@ -15,6 +15,8 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import fi.sulku.sulkumail.navigation.Route
+import fi.sulku.sulkumail.navigation.navigateTo
+import fi.sulku.sulkumail.screens.mail.MailScreen
 import fi.sulku.sulkumail.screens.mails.MailsScreen
 import fi.sulku.sulkumail.screens.manage_accounts.ManageAccounts
 import fi.sulku.sulkumail.screens.settings.SettingsScreen
@@ -77,9 +79,15 @@ fun NavigationRoot(
                     is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
                     is Route.MailEditor -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailEditorScreen()*/ }
                     is Route.MailsRoute -> NavEntry(key) {
-                        MailsScreen(user = users.find { it.id == key.userId }, route = key)
+                        MailsScreen(
+                            user = users.find { it.id == key.userId },
+                            route = key,
+                            onOpen = { backStack.navigateTo(Route.MailRoute(it.userId, it.id)) },
+                        )
                     }
-                    is Route.MailRoute -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailScreen() */ }
+                    is Route.MailRoute -> NavEntry(key) {
+                        MailScreen(route = key, onBack = { backStack.removeLastOrNull() })
+                    }
                     else -> error("Unknown route: $key")
                 }
             }

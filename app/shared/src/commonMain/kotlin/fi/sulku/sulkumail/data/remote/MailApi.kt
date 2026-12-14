@@ -2,12 +2,13 @@ package fi.sulku.sulkumail.data.remote
 
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
 import io.ktor.client.plugins.ResponseException
 import kotlin.time.Instant
 
-/** A provider's mail API (Gmail API, later Microsoft Graph). */
+/** A provider's mail API: [gmail.GmailApi] or [graph.GraphApi]. */
 interface MailApi {
     /**
      * Downloads [folder]'s mail received since [since] (null: all of it) that isn't in [cachedIds],
@@ -22,6 +23,9 @@ interface MailApi {
         cachedIds: Set<MailId>,
         save: suspend (List<Mail>) -> Unit,
     ): Set<MailId>
+
+    /** The mail's body (text, and HTML when it has one) and its attachments' details. */
+    suspend fun fetchContent(accessToken: String, id: MailId): MailContent
 }
 
 /** A mail request failed. [message] is meant for the user. */
@@ -31,6 +35,7 @@ internal fun ResponseException.toMailApiException() = MailApiException(
     message = when (val status = response.status.value) {
         401 -> "Your session has expired. Remove the account and add it again."
         403 -> "Mail access was not granted. Add the account again and allow access to your mail."
+        404 -> "This mail is no longer on the server."
         429 -> "Too many requests. Try again in a moment."
         in 500..599 -> "The mail service is having problems ($status). Try again later."
         else -> "Mail request failed ($status)"

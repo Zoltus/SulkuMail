@@ -1,15 +1,19 @@
 package fi.sulku.sulkumail.data.remote.graph
 
 import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.remote.MailApi
+import fi.sulku.sulkumail.data.remote.htmlToText
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.http.URLBuilder
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -40,8 +44,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
         while (next != null) {
             val page: GraphMessagePage = http.get(next) {
                 bearerAuth(accessToken)
-                // IDs that stay the same when a message is moved to another folder.
-                header("Prefer", "IdType=\"ImmutableId\"")
+                header("Prefer", IMMUTABLE_IDS)
             }.body()
             val mails = page.value.map { it.toMail(userId, folder) }
             mails.mapTo(serverIds) { it.id }
@@ -49,6 +52,26 @@ class GraphApi(private val http: HttpClient) : MailApi {
             next = page.nextLink
         }
         return serverIds
+    }
+
+    /** Graph sends one body, HTML for nearly all mail, with the attachments' details expanded. */
+    override suspend fun fetchContent(accessToken: String, id: MailId): MailContent {
+        val message: GraphMessageContent = http.get("$BASE/messages/${id.value}") {
+            bearerAuth(accessToken)
+            header("Prefer", IMMUTABLE_IDS)
+            parameter("\$select", "body")
+            parameter("\$expand", "attachments(\$select=id,name,contentType,size,isInline)")
+        }.body()
+        val body = message.body
+        val html = body?.content?.takeIf { body.contentType.equals("html", ignoreCase = true) }
+        return MailContent(
+            text = html?.let(::htmlToText) ?: body?.content.orEmpty(),
+            html = html,
+            // Inline ones are images shown inside the HTML.
+            attachments = message.attachments.filterNot { it.isInline }.map {
+                Attachment(it.id, it.name.orEmpty(), it.contentType ?: "application/octet-stream", it.size)
+            },
+        )
     }
 
     private fun GraphMessage.toMail(userId: UserId, folder: Folder) = Mail(
@@ -77,6 +100,8 @@ class GraphApi(private val http: HttpClient) : MailApi {
     private companion object {
         const val BASE = "https://graph.microsoft.com/v1.0/me"
         const val PAGE_SIZE = 100
+        /** IDs that stay the same when a message is moved to another folder. */
+        const val IMMUTABLE_IDS = "IdType=\"ImmutableId\""
         const val SELECT = "id,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,flag," +
             "conversationId,bodyPreview,categories"
     }
@@ -122,3 +147,22 @@ private class GraphEmailAddress(val address: String? = null, val name: String? =
 
 @Serializable
 private class GraphFlag(val flagStatus: String? = null)
+
+@Serializable
+private class GraphMessageContent(
+    val body: GraphBody? = null,
+    val attachments: List<GraphAttachment> = emptyList(),
+)
+
+/** [contentType] is `html` or `text`. */
+@Serializable
+private class GraphBody(val contentType: String? = null, val content: String? = null)
+
+@Serializable
+private class GraphAttachment(
+    val id: String,
+    val name: String? = null,
+    val contentType: String? = null,
+    val size: Long = 0,
+    val isInline: Boolean = false,
+)

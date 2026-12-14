@@ -44,11 +44,4 @@ data class Mail(
     val bodyHtml: String? = null,
     /** Lightweight attachment metadata, known once [body] is downloaded. */
     @ColumnInfo(defaultValue = "[]") val attachments: List<Attachment> = emptyList(),
-) {
-    fun withContent(content: MailContent?): Mail =
-        if (content == null) this else copy(
-            body = content.text,
-            bodyHtml = content.html,
-            attachments = content.attachments,
-        )
-}
+)

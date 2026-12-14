@@ -51,7 +51,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Sidebar with each account's folders, Manage Accounts and Settings
 - [x] Manage Accounts: add and remove accounts
 - [x] Mail list with sender, subject, preview and date
-- [ ] Mail view
+- [x] Mail view text
 - [ ] Settings
 
 ## Project Setup

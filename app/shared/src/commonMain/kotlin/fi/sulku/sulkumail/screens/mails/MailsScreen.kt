@@ -1,5 +1,6 @@
 package fi.sulku.sulkumail.screens.mails
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +45,7 @@ import kotlin.time.Instant
 fun MailsScreen(
     user: User?,
     route: Route.MailsRoute,
+    onOpen: (Mail) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MailsViewModel = koinViewModel { parametersOf(route) },
 ) {
@@ -86,7 +88,7 @@ fun MailsScreen(
         }
         LazyColumn(Modifier.fillMaxSize()) {
             items(mails, key = { it.id.value }) { mail ->
-                MailRow(mail)
+                MailRow(mail, onClick = { onOpen(mail) })
                 HorizontalDivider()
             }
         }
@@ -94,9 +96,9 @@ fun MailsScreen(
 }
 
 @Composable
-private fun MailRow(mail: Mail) {
+private fun MailRow(mail: Mail, onClick: () -> Unit) {
     val weight = if (mail.isRead) FontWeight.Normal else FontWeight.Bold
-    Column(Modifier.fillMaxWidth().padding(horizontal = 25.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 25.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 displayNameOf(mail.sender),
