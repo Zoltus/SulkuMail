@@ -3,6 +3,7 @@ package fi.sulku.sulkumail.data.local
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
+import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
@@ -12,6 +13,12 @@ import kotlinx.coroutines.flow.Flow
 interface MailDao {
     @Query("SELECT * FROM mails WHERE userId = :userId ORDER BY receivedAtEpochMillis DESC, id")
     fun observeMails(userId: UserId): Flow<List<Mail>>
+
+    @Query("SELECT * FROM mails WHERE userId = :userId AND folder = :folder ORDER BY receivedAtEpochMillis DESC, id")
+    fun observeFolder(userId: UserId, folder: Folder): Flow<List<Mail>>
+
+    @Query("SELECT id FROM mails WHERE userId = :userId AND folder = :folder")
+    suspend fun getIds(userId: UserId, folder: Folder): List<MailId>
 
     @Query("SELECT * FROM mails WHERE userId = :userId AND id = :id")
     suspend fun getMail(userId: UserId, id: MailId): Mail?
@@ -27,6 +34,9 @@ interface MailDao {
 
     @Query("DELETE FROM mails WHERE userId = :userId AND id = :id")
     suspend fun delete(userId: UserId, id: MailId)
+
+    @Query("DELETE FROM mails WHERE userId = :userId AND id IN (:ids)")
+    suspend fun deleteAll(userId: UserId, ids: List<MailId>)
 
     @Query("DELETE FROM mails WHERE userId = :userId")
     suspend fun deleteForUser(userId: UserId)

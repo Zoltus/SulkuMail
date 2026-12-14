@@ -10,6 +10,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
@@ -67,7 +68,8 @@ fun NavigationRoot(
             backStack = backStack,
             entryDecorators = listOf(
                 rememberSaveableStateHolderNavEntryDecorator(),
-                // rememberViewModelStoreNavEntryDecorator(){ removeviewmodelstoreonpop = false/true, can be used globalviewmodel, def true } todo
+                // ViewModels made inside an entry belong to it and are cleared when it's popped.
+                rememberViewModelStoreNavEntryDecorator(),
             ),
             entryProvider = { key ->
                 when (key) {
@@ -75,7 +77,7 @@ fun NavigationRoot(
                     is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
                     is Route.MailEditor -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailEditorScreen()*/ }
                     is Route.MailsRoute -> NavEntry(key) {
-                        MailsScreen(user = users.find { it.id == key.userId }, folder = key.folder)
+                        MailsScreen(user = users.find { it.id == key.userId }, route = key)
                     }
                     is Route.MailRoute -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailScreen() */ }
                     else -> error("Unknown route: $key")

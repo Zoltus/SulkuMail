@@ -74,10 +74,12 @@ kotlin {
             implementation(libs.room.runtime)
             implementation(libs.sqlite.bundled)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.kotlinx.datetime)
 
             // Nav
             implementation(libs.navigation3.ui)
             implementation(libs.navigation3.runtime)
+            implementation(libs.androidx.lifecycle.viewmodelNavigation3)
 
             // DI + storage
             implementation(libs.koin.core)
