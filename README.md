@@ -48,6 +48,10 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [ ] Send mail
 - [ ] Search
 
+**AI** (your own server, nothing goes through SulkuMail)
+- [x] Settings for an OpenAI-compatible server, e.g. Ollama on your computer
+- [ ] Summarize a mail
+
 **User Interface**
 - [x] Sidebar with each account's folders, Manage Accounts and Settings
 - [x] Manage Accounts: add and remove accounts

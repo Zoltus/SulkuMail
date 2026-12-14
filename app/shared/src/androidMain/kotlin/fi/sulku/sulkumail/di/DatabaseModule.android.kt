@@ -2,6 +2,7 @@ package fi.sulku.sulkumail.di
 
 import android.content.Context
 import androidx.room.Room
+import eu.anifantakis.lib.ksafe.KSafe
 import fi.sulku.sulkumail.data.local.SulkuMailDatabase
 import fi.sulku.sulkumail.data.local.createDatabase
 import org.koin.core.module.Module
@@ -20,6 +21,9 @@ internal actual fun databaseModule(): Module = module {
 fun initKoin(context: Context) {
     initKoin {
         // Auth classes are @Single; they only need the Context from here.
-        modules(module { single<Context> { context.applicationContext } })
+        modules(module {
+            single<Context> { context.applicationContext }
+            single { KSafe(context.applicationContext, fileName = "settings") }
+        })
     }
 }

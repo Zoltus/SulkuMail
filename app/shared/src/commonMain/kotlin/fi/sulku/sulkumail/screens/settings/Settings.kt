@@ -1,20 +1,86 @@
 package fi.sulku.sulkumail.screens.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import fi.sulku.sulkumail.AccountsViewModel
+import fi.sulku.sulkumail.AiSettingsViewModel
+import fi.sulku.sulkumail.AiTest
+import fi.sulku.sulkumail.data.model.AiSettings
 import org.koin.compose.viewmodel.koinViewModel
 
-@Preview
 @Composable
-fun SettingsScreen(
-    modifier: Modifier = Modifier,
-    viewModel: AccountsViewModel = koinViewModel()
-) {
-    val selectedUser by viewModel.selectedUser.collectAsStateWithLifecycle()
-    Text("Settings: ${selectedUser?.name ?: "No user selected"}", modifier = modifier)
+fun SettingsScreen(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(25.dp)) {
+        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        AiSettingsSection(Modifier.padding(top = 24.dp))
+    }
+}
+
+@Composable
+private fun AiSettingsSection(modifier: Modifier = Modifier, viewModel: AiSettingsViewModel = koinViewModel()) {
+    val saved = viewModel.settings.collectAsStateWithLifecycle().value ?: return
+    val test by viewModel.test.collectAsStateWithLifecycle()
+    // Edited here and only stored on Save; keyed by the stored value so it shows once loaded.
+    var baseUrl by rememberSaveable(saved) { mutableStateOf(saved.baseUrl) }
+    var model by rememberSaveable(saved) { mutableStateOf(saved.model) }
+    var apiKey by rememberSaveable(saved) { mutableStateOf(saved.apiKey) }
+    val edited = AiSettings(baseUrl, model, apiKey)
+
+    Column(modifier.widthIn(max = 600.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("AI", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Use your own AI server with an OpenAI-compatible API, like Ollama on your computer. " +
+                "Mail is sent only to this server.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            baseUrl, { baseUrl = it }, Modifier.fillMaxWidth(),
+            label = { Text("Server address") },
+            supportingText = { Text("Ollama: http://localhost:11434/v1") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        )
+        OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), label = { Text("Model") }, singleLine = true)
+        OutlinedTextField(
+            apiKey, { apiKey = it }, Modifier.fillMaxWidth(),
+            label = { Text("API key (optional)") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { viewModel.save(edited) }, enabled = edited != saved) { Text("Save") }
+            OutlinedButton(onClick = { viewModel.test(edited) }, enabled = test != AiTest.Running) { Text("Test") }
+        }
+        when (val result = test) {
+            AiTest.Idle -> {}
+            AiTest.Running -> Text("Asking the AI server...", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            is AiTest.Done -> Text(
+                if (result.ok) "Works: ${result.message}" else result.message,
+                color = if (result.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+        }
+    }
 }

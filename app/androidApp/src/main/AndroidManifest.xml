@@ -8,7 +8,10 @@
             android:label="@string/app_name"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:supportsRtl="true"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:usesCleartextTraffic="true">
+        <!-- Cleartext (http://) is allowed for the user's own AI server, e.g. Ollama on their PC.
+             Mail and sign-in always use https. -->
         <activity
                 android:exported="true"
                 android:name=".MainActivity">

@@ -1,6 +1,7 @@
 package fi.sulku.sulkumail.di
 
 import androidx.room.Room
+import eu.anifantakis.lib.ksafe.KSafe
 import fi.sulku.sulkumail.data.local.SulkuMailDatabase
 import fi.sulku.sulkumail.data.local.createDatabase
 import org.koin.core.module.Module
@@ -19,4 +20,6 @@ internal actual fun databaseModule(): Module = module {
     }
 }
 
-fun initDesktopKoin() = initKoin()
+fun initDesktopKoin() = initKoin {
+    modules(module { single { KSafe(fileName = "settings") } })
+}

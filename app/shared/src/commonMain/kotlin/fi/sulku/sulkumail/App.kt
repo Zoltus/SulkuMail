@@ -75,7 +75,7 @@ fun NavigationRoot(
             ),
             entryProvider = { key ->
                 when (key) {
-                    is Route.Settings -> NavEntry(key) { SettingsScreen(viewModel = accountsViewModel) }
+                    is Route.Settings -> NavEntry(key) { SettingsScreen() }
                     is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
                     is Route.MailEditor -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailEditorScreen()*/ }
                     is Route.MailsRoute -> NavEntry(key) {
