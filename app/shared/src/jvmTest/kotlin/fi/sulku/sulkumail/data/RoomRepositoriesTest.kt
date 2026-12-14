@@ -6,6 +6,7 @@ import fi.sulku.sulkumail.data.local.SulkuMailDatabase
 import fi.sulku.sulkumail.data.local.createDatabase
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.SyncWindow
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.repositories.RoomMailRepository
@@ -61,7 +62,7 @@ class RoomRepositoriesTest {
             val mailRepository = application.koin.get<MailRepository>()
             userRepository.createUser(alice)
             mailRepository.saveMails(alice.id, listOf(message(alice.id)))
-            assertEquals(alice, users.getUser(alice.id))
+            assertEquals(alice, users.getUser(alice.id).unstamped())
             assertEquals(message(alice.id), mails.getMail(alice.id, MailId("message-1")))
         } finally {
             application.close()
@@ -69,17 +70,26 @@ class RoomRepositoriesTest {
     }
 
     @Test
-    fun signingInAgainUpdatesProfileAndPreservesMail() = runBlocking {
+    fun signingInAgainUpdatesProfileAndPreservesMailAndSettings() = runBlocking {
         users.createUser(alice)
+        val addedAt = users.getUser(alice.id)!!.addedAtEpochMillis
+        assertTrue(addedAt > 0)
+        users.setSyncWindow(alice.id, SyncWindow.YEAR)
         val mail = message(alice.id)
         mails.saveMails(alice.id, listOf(mail))
 
         users.createUser(alice.copy(name = "Updated Alice"))
 
-        assertEquals("Updated Alice", users.getUser(alice.id)?.name)
+        val updated = users.getUser(alice.id)!!
+        assertEquals("Updated Alice", updated.name)
+        assertEquals(SyncWindow.YEAR, updated.syncWindow)
+        assertEquals(addedAt, updated.addedAtEpochMillis)
         assertEquals(1, users.observeUsers().first().size)
         assertEquals(mail, mails.getMail(alice.id, mail.id))
     }
+
+    /** [RoomUserRepository.createUser] stamps when the account was added; compare without it. */
+    private fun User?.unstamped() = this?.copy(addedAtEpochMillis = 0)
 
     @Test
     fun mailOperationsAreIsolatedByAccountEvenWhenMessageIdsMatch() = runBlocking {
@@ -115,7 +125,7 @@ class RoomRepositoriesTest {
 
         assertNull(users.getUser(alice.id))
         assertTrue(mails.observeMails(alice.id).first().isEmpty())
-        assertEquals(bob, users.getUser(bob.id))
+        assertEquals(bob, users.getUser(bob.id).unstamped())
         assertEquals(1, mails.observeMails(bob.id).first().size)
     }
 
@@ -144,7 +154,7 @@ class RoomRepositoriesTest {
                 users.observeUsers().first { it.isNotEmpty() }
             }
             users.createUser(alice)
-            assertEquals(listOf(alice), accounts.await())
+            assertEquals(listOf(alice), accounts.await().map { it.unstamped() })
 
             val messages = async(start = CoroutineStart.UNDISPATCHED) {
                 mails.observeMails(alice.id).first { it.any(Mail::isRead) }
@@ -184,7 +194,7 @@ class RoomRepositoriesTest {
 
             val reopened = createDatabase(Room.databaseBuilder<SulkuMailDatabase>(name = path.toString()))
             try {
-                assertEquals(alice, RoomUserRepository(reopened.userDao()).getUser(alice.id))
+                assertEquals(alice, RoomUserRepository(reopened.userDao()).getUser(alice.id).unstamped())
                 assertEquals(message(alice.id), RoomMailRepository(reopened.mailDao()).getMail(alice.id, MailId("message-1")))
             } finally {
                 reopened.close()

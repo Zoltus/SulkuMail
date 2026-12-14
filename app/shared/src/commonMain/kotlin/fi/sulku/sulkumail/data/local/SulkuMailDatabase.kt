@@ -14,7 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.serialization.json.Json
 
-@Database(entities = [User::class, Mail::class], version = 2, exportSchema = true)
+@Database(entities = [User::class, Mail::class], version = 3, exportSchema = true)
 @TypeConverters(Converters::class)
 @ConstructedBy(SulkuMailDatabaseConstructor::class)
 abstract class SulkuMailDatabase : RoomDatabase() {

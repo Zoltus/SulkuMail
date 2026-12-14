@@ -25,7 +25,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
         accessToken: String,
         userId: UserId,
         folder: Folder,
-        since: Instant,
+        since: Instant?,
         cachedIds: Set<MailId>,
         save: suspend (List<Mail>) -> Unit,
     ): Set<MailId> {
@@ -33,7 +33,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
         var next: String? = URLBuilder("$BASE/mailFolders/${folder.graphName}/messages").apply {
             parameters.append("\$select", SELECT)
             // Whole seconds: Graph's date literal doesn't take Kotlin's nanosecond precision.
-            parameters.append("\$filter", "receivedDateTime ge ${Instant.fromEpochSeconds(since.epochSeconds)}")
+            since?.let { parameters.append("\$filter", "receivedDateTime ge ${Instant.fromEpochSeconds(it.epochSeconds)}") }
             parameters.append("\$orderby", "receivedDateTime desc")
             parameters.append("\$top", PAGE_SIZE.toString())
         }.buildString()

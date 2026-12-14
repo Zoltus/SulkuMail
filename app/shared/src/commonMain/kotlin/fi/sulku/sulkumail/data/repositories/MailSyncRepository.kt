@@ -12,11 +12,7 @@ import fi.sulku.sulkumail.data.remote.toMailApiException
 import io.ktor.client.plugins.ResponseException
 import org.koin.core.annotation.Provided
 import org.koin.core.annotation.Single
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
-
-/** How far back mail is fetched. TODO: per-account setting. */
-const val SYNC_DAYS = 10
+import kotlin.time.Instant
 
 /**
  * Talks to the account's mail provider and keeps the local cache ([MailRepository]) in step.
@@ -31,11 +27,11 @@ class MailSyncRepository(
     @Provided private val accessTokens: AccessTokens,
 ) {
     /**
-     * Downloads [folder]'s mail from the last [SYNC_DAYS] days that isn't cached yet, and removes
-     * cached mail that's no longer there (deleted, moved, or older than that).
+     * Downloads [folder]'s mail within the account's [User.syncWindow] that isn't cached yet, and
+     * removes cached mail that's no longer there (deleted, moved, or outside a shorter window).
      */
     suspend fun sync(user: User, folder: Folder) = remote(user) { api, accessToken ->
-        val since = Clock.System.now() - SYNC_DAYS.days
+        val since = user.syncWindow.since(Instant.fromEpochMilliseconds(user.addedAtEpochMillis))
         val cachedIds = mails.cachedIds(user.id, folder)
         val serverIds = api.fetchFolder(accessToken, user.id, folder, since, cachedIds) {
             mails.saveMails(user.id, it)

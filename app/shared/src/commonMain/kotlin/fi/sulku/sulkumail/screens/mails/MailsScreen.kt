@@ -31,7 +31,6 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.model.label
-import fi.sulku.sulkumail.data.repositories.SYNC_DAYS
 import fi.sulku.sulkumail.navigation.Route
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
@@ -80,7 +79,7 @@ fun MailsScreen(
         }
         if (mails.isEmpty() && !syncing) {
             Text(
-                "No mail from the last $SYNC_DAYS days.",
+                "No mail here yet.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(25.dp),
             )

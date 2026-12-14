@@ -37,9 +37,9 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Local mail cache
 
 **Mail**
-- [x] Fetch Gmail mail from the last 10 days
-- [x] Fetch Outlook mail from the last 10 days
-- [ ] Per-account setting for how much history to fetch
+- [x] Fetch Gmail mail
+- [x] Fetch Outlook mail
+- [x] Per-account setting for how much history to fetch
 - [ ] Download only changes after the first fetch
 - [ ] Background fetching
 - [ ] Read full mails (HTML) with attachments

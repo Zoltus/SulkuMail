@@ -3,6 +3,7 @@ package fi.sulku.sulkumail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fi.sulku.sulkumail.auth.AccessTokens
+import fi.sulku.sulkumail.data.model.SyncWindow
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.repositories.UserRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,10 @@ class AccountsViewModel(
 
     fun selectUser(user: User) {
         selectedUser.value = user
+    }
+
+    fun setSyncWindow(user: User, window: SyncWindow) {
+        viewModelScope.launch { userRepo.setSyncWindow(user.id, window) }
     }
 
     fun removeUser(user: User) {

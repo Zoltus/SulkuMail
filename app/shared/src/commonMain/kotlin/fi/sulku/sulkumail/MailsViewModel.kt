@@ -12,6 +12,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.InjectedParam
@@ -35,11 +37,24 @@ class MailsViewModel(
     private var sync: Job? = null
 
     init {
-        refresh()
+        // Fetches when opened, and again when the account's history setting changes: a longer
+        // window downloads older mail, a shorter one drops it. Stops when the account is removed.
+        viewModelScope.launch {
+            userRepo.observeUsers()
+                .map { users -> users.find { it.id == route.userId }?.syncWindow }
+                .distinctUntilChanged()
+                .collect { window -> if (window != null) startSync() }
+        }
     }
 
+    /** Fetches new mail, unless a fetch is already running. */
     fun refresh() {
-        if (sync?.isActive == true) return
+        if (sync?.isActive != true) startSync()
+    }
+
+    /** A running fetch is restarted, so a changed setting takes effect right away. */
+    private fun startSync() {
+        sync?.cancel()
         sync = viewModelScope.launch {
             val user = userRepo.getUser(route.userId) ?: return@launch // account removed
             syncState.value = SyncState.Syncing

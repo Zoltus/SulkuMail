@@ -4,24 +4,29 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Mail
+import compose.icons.feathericons.Settings
 import compose.icons.feathericons.UserPlus
 import fi.sulku.sulkumail.AccountsViewModel
 import fi.sulku.sulkumail.AuthUiState
 import fi.sulku.sulkumail.AuthViewModel
 import fi.sulku.sulkumail.auth.AuthProvider
 import fi.sulku.sulkumail.components.DeleteButton
+import fi.sulku.sulkumail.data.model.SyncWindow
+import fi.sulku.sulkumail.data.model.UserId
 import org.koin.compose.viewmodel.koinViewModel
 
 @Preview
@@ -143,6 +148,7 @@ fun MailRowCard(
     icon: ImageVector = FeatherIcons.Mail,
     iconDesc: String = "Account Icon",
     onClick: () -> Unit = { },
+    onSettings: (() -> Unit)? = null, // Adds a settings button if not null
     onDelete: (() -> Unit)? = null // Adds delete button if not null
 ) {
     Card(
@@ -168,6 +174,11 @@ fun MailRowCard(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+            if (onSettings != null) {
+                IconButton(onClick = onSettings) {
+                    Icon(FeatherIcons.Settings, "Account settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (onDelete != null) {
                 DeleteButton(
                     iconDesc = "Delete Account",
@@ -183,6 +194,8 @@ fun MailRowCard(
 @Composable
 fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
     val accounts by viewModel.users.collectAsStateWithLifecycle()
+    // Looked up by ID, so the dialog shows the saved value after a change.
+    var settingsFor by remember { mutableStateOf<UserId?>(null) }
 
     Spacer(Modifier.height(16.dp))
     Text(
@@ -202,8 +215,48 @@ fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
                 icon = FeatherIcons.Mail,
                 iconDesc = "Account Icon",
                 onClick = { viewModel.selectUser(user) },
+                onSettings = { settingsFor = user.id },
                 onDelete = { viewModel.removeUser(user) }
             )
         }
     }
+
+    accounts.find { it.id == settingsFor }?.let { user ->
+        SyncWindowDialog(
+            current = user.syncWindow,
+            onSelect = { viewModel.setSyncWindow(user, it) },
+            onDismiss = { settingsFor = null },
+        )
+    }
+}
+
+/** Picks how much older mail the account downloads; see [SyncWindow]. */
+@Composable
+private fun SyncWindowDialog(current: SyncWindow, onSelect: (SyncWindow) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Mail history") },
+        text = {
+            Column {
+                Text(
+                    "How much mail from before you added this account to download. " +
+                        "Mail that arrives after that is always kept.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                SyncWindow.entries.forEach { window ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = window == current, role = Role.RadioButton) { onSelect(window) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = window == current, onClick = null)
+                        Text(window.label, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
 }

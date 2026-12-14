@@ -29,7 +29,7 @@ class GmailApi(private val http: HttpClient) : MailApi {
         accessToken: String,
         userId: UserId,
         folder: Folder,
-        since: Instant,
+        since: Instant?,
         cachedIds: Set<MailId>,
         save: suspend (List<Mail>) -> Unit,
     ): Set<MailId> {
@@ -44,7 +44,7 @@ class GmailApi(private val http: HttpClient) : MailApi {
     }
 
     /** IDs of [folder]'s mail received since [since], newest first. */
-    private suspend fun listIds(accessToken: String, folder: Folder, since: Instant): Set<MailId> {
+    private suspend fun listIds(accessToken: String, folder: Folder, since: Instant?): Set<MailId> {
         val ids = linkedSetOf<MailId>()
         var pageToken: String? = null
         do {
@@ -53,7 +53,7 @@ class GmailApi(private val http: HttpClient) : MailApi {
                 parameter("labelIds", folder.gmailLabel)
                 // Otherwise Gmail leaves spam and trash out of every listing.
                 if (folder == Folder.SPAM || folder == Folder.TRASH) parameter("includeSpamTrash", true)
-                parameter("q", "after:${since.epochSeconds}")
+                since?.let { parameter("q", "after:${it.epochSeconds}") }
                 parameter("maxResults", 500)
                 pageToken?.let { parameter("pageToken", it) }
             }.body()

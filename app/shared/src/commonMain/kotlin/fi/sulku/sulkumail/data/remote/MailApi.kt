@@ -10,15 +10,15 @@ import kotlin.time.Instant
 /** A provider's mail API (Gmail API, later Microsoft Graph). */
 interface MailApi {
     /**
-     * Downloads [folder]'s mail received since [since] that isn't in [cachedIds], headers and
-     * preview only, handing it to [save] in batches as it arrives so a long first fetch fills the
-     * list gradually. Returns the IDs of all mail in that range on the server.
+     * Downloads [folder]'s mail received since [since] (null: all of it) that isn't in [cachedIds],
+     * headers and preview only, handing it to [save] in batches as it arrives so a long first
+     * fetch fills the list gradually. Returns the IDs of all mail in that range on the server.
      */
     suspend fun fetchFolder(
         accessToken: String,
         userId: UserId,
         folder: Folder,
-        since: Instant,
+        since: Instant?,
         cachedIds: Set<MailId>,
         save: suspend (List<Mail>) -> Unit,
     ): Set<MailId>
