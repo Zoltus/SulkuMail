@@ -15,8 +15,6 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.http.URLBuilder
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import org.koin.core.annotation.Single
 import kotlin.time.Instant
 
@@ -116,53 +114,3 @@ private val Folder.graphName: String
         Folder.SPAM -> "junkemail"
         Folder.TRASH -> "deleteditems"
     }
-
-@Serializable
-private class GraphMessagePage(
-    val value: List<GraphMessage> = emptyList(),
-    @SerialName("@odata.nextLink") val nextLink: String? = null,
-)
-
-@Serializable
-private class GraphMessage(
-    val id: String,
-    val subject: String? = null,
-    val from: GraphRecipient? = null,
-    val toRecipients: List<GraphRecipient> = emptyList(),
-    val ccRecipients: List<GraphRecipient> = emptyList(),
-    /** ISO-8601, e.g. `2026-12-10T08:30:00Z`. */
-    val receivedDateTime: String? = null,
-    val isRead: Boolean = false,
-    val flag: GraphFlag? = null,
-    val conversationId: String? = null,
-    val bodyPreview: String? = null,
-    val categories: List<String> = emptyList(),
-)
-
-@Serializable
-private class GraphRecipient(val emailAddress: GraphEmailAddress)
-
-@Serializable
-private class GraphEmailAddress(val address: String? = null, val name: String? = null)
-
-@Serializable
-private class GraphFlag(val flagStatus: String? = null)
-
-@Serializable
-private class GraphMessageContent(
-    val body: GraphBody? = null,
-    val attachments: List<GraphAttachment> = emptyList(),
-)
-
-/** [contentType] is `html` or `text`. */
-@Serializable
-private class GraphBody(val contentType: String? = null, val content: String? = null)
-
-@Serializable
-private class GraphAttachment(
-    val id: String,
-    val name: String? = null,
-    val contentType: String? = null,
-    val size: Long = 0,
-    val isInline: Boolean = false,
-)

@@ -21,7 +21,6 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.serialization.Serializable
 import org.koin.core.annotation.Single
 import kotlin.io.encoding.Base64
 import kotlin.time.Instant
@@ -160,37 +159,3 @@ private fun GmailPart.decodedData(): String? {
 
 private val charsetParam = Regex("""(?i)charset\s*=\s*"?([^";\s]+)""")
 private val base64Url = Base64.UrlSafe.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL)
-
-@Serializable
-private class GmailMessageList(val messages: List<GmailMessageRef> = emptyList(), val nextPageToken: String? = null)
-
-@Serializable
-private class GmailMessageRef(val id: String)
-
-@Serializable
-private class GmailMessage(
-    val id: String,
-    val threadId: String? = null,
-    val labelIds: List<String> = emptyList(),
-    val snippet: String? = null,
-    /** Epoch millis as a string. */
-    val internalDate: String? = null,
-    val payload: GmailPart? = null,
-)
-
-/** A MIME part; the message itself is the root, multipart ones have [parts]. */
-@Serializable
-internal class GmailPart(
-    val mimeType: String? = null,
-    val filename: String? = null,
-    val headers: List<GmailHeader> = emptyList(),
-    val body: GmailBody? = null,
-    val parts: List<GmailPart> = emptyList(),
-)
-
-/** Small bodies come as base64url [data]; files have an [attachmentId] to download separately. */
-@Serializable
-internal class GmailBody(val data: String? = null, val attachmentId: String? = null, val size: Long = 0)
-
-@Serializable
-internal class GmailHeader(val name: String, val value: String)
