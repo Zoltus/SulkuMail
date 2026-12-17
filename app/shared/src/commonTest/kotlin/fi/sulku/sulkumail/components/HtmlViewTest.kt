@@ -1,6 +1,7 @@
 package fi.sulku.sulkumail.components
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -40,6 +41,13 @@ class HtmlViewTest {
     @Test
     fun plainTextIsntReadAsHtml() {
         assertTrue("a &lt;b&gt; &amp;amp;" in plainTextToHtml("a <b> &amp;"))
+    }
+
+    @Test
+    fun linksShowTheSiteTheyReallyGoTo() {
+        assertEquals("evil.com", linkHost("https://bank.com@evil.com/bank.com"))
+        assertEquals("bank.com.evil.com", linkHost("https://bank.com.evil.com/?https://bank.com"))
+        assertEquals("evil.com", linkHost("http://evil.com:8080#bank.com"))
     }
 
     @Test

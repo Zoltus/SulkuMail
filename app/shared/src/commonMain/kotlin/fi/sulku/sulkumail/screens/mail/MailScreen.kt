@@ -134,6 +134,8 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
         mail.bodyHtml ?: mail.body?.takeIf { it.length > MAX_TEXT_LENGTH }?.let(::plainTextToHtml)
     }
     val uriHandler = LocalUriHandler.current
+    fun openLink(url: String) = runCatching { uriHandler.openUri(url) }
+    var clickedLink by remember(mail.id) { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 25.dp, vertical = 12.dp)) {
@@ -178,9 +180,15 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
             HtmlView(
                 html = html,
                 allowRemoteContent = allowRemoteContent,
-                onLink = { url -> if (isExternalLink(url)) runCatching { uriHandler.openUri(url) } },
+                onLink = { url ->
+                    if (url.startsWith("mailto:", ignoreCase = true)) openLink(url)
+                    else if (isExternalLink(url)) clickedLink = url
+                },
                 modifier = bodyModifier,
             )
+            clickedLink?.let { url ->
+                LinkBar(url, onOpen = { openLink(url); clickedLink = null }, onCancel = { clickedLink = null })
+            }
         } else {
             // The preview stands in, dimmed, until the body is downloaded.
             SelectionContainer(bodyModifier.verticalScroll(rememberScrollState()).padding(horizontal = 25.dp, vertical = 12.dp)) {
@@ -254,6 +262,13 @@ private fun AttachmentRow(attachment: Attachment, state: SaveState?, onSave: (Pl
             style = MaterialTheme.typography.bodySmall,
             color = if (state is SaveState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+    if (attachment.isRisky) {
+        Text(
+            "Files of this type can contain viruses. Open it only if you expected it from this sender.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
         )
     }
 }

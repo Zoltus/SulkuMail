@@ -2,6 +2,7 @@ package fi.sulku.sulkumail.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import io.ktor.http.Url
 
 /**
  * Shows an HTML mail in the platform's browser engine: Android WebView, iOS WKWebView, or
@@ -59,6 +60,12 @@ private val remoteContent = Regex(
         """|url\(\s*+["']?+\s*+(?:https?:)?//""" +
         """|<link\b[^<>]*\bhref\s*+=\s*+["']?+\s*+(?:https?:)?//""",
 )
+
+/**
+ * The site a link goes to: `evil.com` for `https://bank.com@evil.com/bank.com`. Expects [url] the way
+ * the web view gives it, already cleaned up like a browser does.
+ */
+fun linkHost(url: String): String = runCatching { Url(url).host }.getOrDefault("").ifEmpty { url }
 
 /** Links that may leave the app: web pages and mail addresses, not `javascript:`, `file:` and the like. */
 fun isExternalLink(url: String): Boolean =

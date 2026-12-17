@@ -1,3 +1,5 @@
+import com.github.benmanes.gradle.versions.updates.DependencyUpdatesTask
+
 plugins {
     // this is necessary to avoid the plugins to be loaded multiple times
     // in each subproject's classloader
@@ -13,4 +15,12 @@ plugins {
     alias(libs.plugins.kotlinxSerialization) apply false
 
     alias(libs.plugins.versions)
+}
+
+// `./gradlew dependencyUpdates` lists newer versions. JavaFX stays on its long-term version, so only
+// that one's security patches are suggested instead of the next major version.
+tasks.withType<DependencyUpdatesTask>().configureEach {
+    rejectVersionIf {
+        candidate.group == "org.openjfx" && candidate.version.substringBefore('.') != currentVersion.substringBefore('.')
+    }
 }

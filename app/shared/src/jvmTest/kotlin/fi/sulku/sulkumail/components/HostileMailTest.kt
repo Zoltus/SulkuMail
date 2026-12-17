@@ -88,6 +88,16 @@ class HostileMailTest {
         assertEquals(listOf("$url/area"), opened)
     }
 
+    /** What's shown to the reader depends on this: a browser reads `\` as `/` and ignores line breaks. */
+    @Test
+    fun disguisedLinksAreHandedOutAsTheBrowserReadsThem() {
+        if (GraphicsEnvironment.isHeadless()) return
+        for (link in listOf("https://evil.com\\@bank.com", "https://ev&#10;il.com/", "https:evil.com", "https://bank.com@evil.com", " HTTPS://EVIL.com")) {
+            open("<a id='click' href='$link'>https://bank.com</a>")
+            assertEquals("evil.com", linkHost(opened.single()), "$link was handed out as ${opened.single()}")
+        }
+    }
+
     @Test
     fun formsArentSent() {
         if (GraphicsEnvironment.isHeadless()) return

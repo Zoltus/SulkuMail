@@ -56,7 +56,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Sidebar with each account's folders, Manage Accounts and Settings
 - [x] Manage Accounts: add and remove accounts
 - [x] Mail list with sender, subject, preview and date
-- [x] Mail view with HTML, remote images blocked until allowed
+- [x] Mail view with HTML, remote images blocked until allowed, links shown before they open
 - [ ] Settings
 
 ## Project Setup

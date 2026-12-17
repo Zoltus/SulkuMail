@@ -19,7 +19,21 @@ data class Attachment(val id: String, val name: String, val mimeType: String, va
      */
     val fileName: String
         get() = name.replace(unsafeInFileNames, "_").replace(spaces, " ").trim(' ', '.').ifEmpty { "attachment" }
+
+    /** Opening it can run a program or script: the usual ways to spread viruses and fake sign-in pages. */
+    val isRisky: Boolean
+        get() = fileName.substringAfterLast('.', "").lowercase() in riskyTypes
 }
+
+private val riskyTypes = setOf(
+    // Windows programs, scripts, shortcuts and disk images
+    "exe", "com", "scr", "pif", "cpl", "msi", "msix", "appx", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf",
+    "hta", "chm", "reg", "lnk", "url", "iso", "img", "vhd", "vhdx",
+    // Other systems, and Java
+    "jar", "apk", "dmg", "pkg", "command", "sh", "run", "desktop", "deb", "rpm",
+    // Office files with macros, and web pages
+    "docm", "dotm", "xlsm", "xltm", "xlam", "xlsb", "pptm", "html", "htm", "xhtml", "svg",
+)
 
 private val spaces = Regex("""[ \u00A0\u2000-\u200A\u3000]+""")
 private val unsafeInFileNames = Regex("""[\\/:*?"<>|\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]""")

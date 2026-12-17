@@ -18,6 +18,7 @@ import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -143,6 +144,13 @@ class MailContentTest {
     fun onlyKnownImageTypesAreShownInline() {
         fun type(mimeType: String) = Attachment("id", "", mimeType, 0).canShowInline
         assertEquals(listOf(true, false, false), listOf(type("image/PNG"), type("image/heic"), type("image/png\" onerror=\"x")))
+    }
+
+    @Test
+    fun filesThatCanRunProgramsAreRisky() {
+        fun isRisky(name: String) = Attachment("id", name, "", 0).isRisky
+        listOf("invoice.pdf.exe", "photo.SCR", "report.docm", "sign in.html", "run.bat. ").forEach { assertTrue(isRisky(it), it) }
+        listOf("invoice.pdf", "photo.jpg", "report.docx", "exe", "notes").forEach { assertFalse(isRisky(it), it) }
     }
 
     @Test
