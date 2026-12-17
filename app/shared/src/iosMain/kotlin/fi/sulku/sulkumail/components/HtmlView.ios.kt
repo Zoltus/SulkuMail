@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
+import fi.sulku.sulkumail.data.model.RemoteContent
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.CoreGraphics.CGRectMake
 import platform.WebKit.WKNavigationAction
@@ -18,8 +19,8 @@ import platform.darwin.NSObject
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
-actual fun HtmlView(html: String, allowRemoteContent: Boolean, onLink: (url: String) -> Unit, modifier: Modifier) {
-    val page = remember(html, allowRemoteContent) { mailHtmlDocument(html, allowRemoteContent) }
+actual fun HtmlView(html: String, remoteContent: RemoteContent, onLink: (url: String) -> Unit, modifier: Modifier) {
+    val page = remember(html, remoteContent) { mailHtmlDocument(html, remoteContent) }
     val currentOnLink by rememberUpdatedState(onLink)
     // WKWebView keeps only a weak reference to its delegate, so it's kept here.
     val delegate = remember { MailNavigationDelegate { currentOnLink(it) } }

@@ -1,6 +1,7 @@
 package fi.sulku.sulkumail.data
 
 import fi.sulku.sulkumail.components.hasRemoteContent
+import fi.sulku.sulkumail.components.remoteSites
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.emailOf
@@ -51,6 +52,7 @@ class MailContentTest {
                 val text = part.repeat(length / part.length)
                 htmlToText(text)
                 hasRemoteContent(text)
+                remoteSites(text)
                 inlineImageIds(text)
                 emailOf(text)
             }

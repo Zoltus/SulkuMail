@@ -2,18 +2,19 @@ package fi.sulku.sulkumail.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import fi.sulku.sulkumail.data.model.RemoteContent
 import io.ktor.http.Url
 
 /**
  * Shows an HTML mail in the platform's browser engine: Android WebView, iOS WKWebView, or
  * JavaFX's WebView (WebKit) on desktop. Scripts never run. Content from the internet (images,
- * styles, fonts) loads only with [allowRemoteContent], since loading it tells the sender when
+ * styles, fonts) loads only as [remoteContent] allows, since loading it tells the sender when
  * and where the mail was opened. Clicked links go to [onLink] instead of opening in the view.
  */
 @Composable
 expect fun HtmlView(
     html: String,
-    allowRemoteContent: Boolean,
+    remoteContent: RemoteContent,
     onLink: (url: String) -> Unit,
     modifier: Modifier = Modifier,
 )
@@ -21,11 +22,15 @@ expect fun HtmlView(
 /**
  * The mail wrapped in a page that protects the reader. The APIs return the sender's HTML as is,
  * so the policy is what stops scripts, forms, and tracking images (which tell the sender when the
- * mail was opened) until [allowRemoteContent]. It's the one safety switch all three engines share.
+ * mail was opened) until [remoteContent] allows them. It's the one safety switch all three engines share.
  */
-internal fun mailHtmlDocument(html: String, allowRemoteContent: Boolean): String {
-    val remote = if (allowRemoteContent) "https: http:" else ""
-    val safeHtml = html.replace(if (allowRemoteContent) pageTags else pageAndLinkTags, "<x-")
+internal fun mailHtmlDocument(html: String, remoteContent: RemoteContent): String {
+    val remote = when (remoteContent) {
+        RemoteContent.None -> ""
+        is RemoteContent.Sites -> remoteContent.hosts.filter(siteName::matches).joinToString(" ") { "https://$it http://$it" }
+        RemoteContent.All -> "https: http:"
+    }
+    val safeHtml = html.replace(if (remoteContent == RemoteContent.All) pageTags else pageAndLinkTags, "<x-")
     return """
         <!DOCTYPE html>
         <html><head>
@@ -50,14 +55,26 @@ fun plainTextToHtml(text: String): String =
     "<pre style=\"white-space: pre-wrap; font-family: inherit\">" +
         text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</pre>"
 
-/** Whether [html] loads images, styles or fonts from the internet, so "Load images" is worth offering. */
-fun hasRemoteContent(html: String): Boolean = remoteContent.containsMatchIn(html)
+/** Whether [html] loads images, styles or fonts from the internet. */
+fun hasRemoteContent(html: String): Boolean = remoteLinks.containsMatchIn(html)
+
+/**
+ * The sites [html] loads content from, for allowing them one by one. Leaves out `<link>` styles,
+ * which load only when everything is allowed, and names that aren't plain host names.
+ */
+fun remoteSites(html: String): Set<String> = remoteLinks.findAll(html)
+    .map { (it.groupValues[1] + it.groupValues[2]).substringAfterLast('@').lowercase() }
+    .filter(siteName::matches)
+    .toSet()
+
+/** The sender writes these and they end up in the page's policy, so nothing else may get through. */
+private val siteName = Regex("""[a-z0-9.-]+(?::[0-9]{1,5})?""")
 
 // The `++`, `*+` and `?+` never give back what they matched. Without them, a mail with a long run of
 // spaces would keep this busy for minutes.
-private val remoteContent = Regex(
-    """(?i)\b(?:src|srcset|background|poster)\s*+=\s*+["']?+\s*+(?:https?:)?//""" +
-        """|url\(\s*+["']?+\s*+(?:https?:)?//""" +
+private val remoteLinks = Regex(
+    """(?i)\b(?:src|srcset|background|poster)\s*+=\s*+["']?+\s*+(?:https?:)?//([^/?#"'\s<>)\\]*+)""" +
+        """|(?:url\(|@import\s)\s*+["']?+\s*+(?:https?:)?//([^/?#"'\s<>)\\]*+)""" +
         """|<link\b[^<>]*\bhref\s*+=\s*+["']?+\s*+(?:https?:)?//""",
 )
 

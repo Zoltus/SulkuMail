@@ -45,6 +45,7 @@ import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.Trash2
 import compose.icons.feathericons.X
 import fi.sulku.sulkumail.MailViewModel
+import fi.sulku.sulkumail.RemoteContentViewModel
 import fi.sulku.sulkumail.SaveState
 import fi.sulku.sulkumail.SyncState
 import fi.sulku.sulkumail.components.HtmlView
@@ -52,9 +53,12 @@ import fi.sulku.sulkumail.components.StarButton
 import fi.sulku.sulkumail.components.hasRemoteContent
 import fi.sulku.sulkumail.components.isExternalLink
 import fi.sulku.sulkumail.components.plainTextToHtml
+import fi.sulku.sulkumail.components.remoteSites
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.RemoteContent
+import fi.sulku.sulkumail.data.model.RemoteContentRules
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.model.emailOf
 import fi.sulku.sulkumail.navigation.Route
@@ -76,7 +80,9 @@ fun MailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MailViewModel = koinViewModel { parametersOf(route) },
+    remoteContentViewModel: RemoteContentViewModel = koinViewModel(),
 ) {
+    val remoteContentRules by remoteContentViewModel.rules.collectAsStateWithLifecycle()
     val mail by viewModel.mail.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
     val summaryState by viewModel.summaryState.collectAsStateWithLifecycle()
@@ -146,7 +152,13 @@ fun MailScreen(
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 25.dp, vertical = 4.dp))
             }
             mail?.let {
-                MailContent(it, downloadState, onRetry = viewModel::downloadContent) {
+                MailContent(
+                    mail = it,
+                    downloadState = downloadState,
+                    onRetry = viewModel::downloadContent,
+                    remoteContentRules = remoteContentRules,
+                    onChangeRules = remoteContentViewModel::update,
+                ) {
                     Column(Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState())) {
                         it.attachments.forEach { attachment ->
                             AttachmentRow(attachment, attachmentSaves[attachment.id], onSave = { file -> viewModel.saveAttachment(attachment, file) })
@@ -169,9 +181,19 @@ private fun Subject(mail: Mail?, maxLines: Int, modifier: Modifier) = Text(
 )
 
 @Composable
-private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Unit, extras: @Composable () -> Unit) {
-    // Asked again for each mail; loading them tells the sender the mail was opened.
-    var allowRemoteContent by rememberSaveable(mail.id.value) { mutableStateOf(false) }
+private fun MailContent(
+    mail: Mail,
+    downloadState: SyncState,
+    onRetry: () -> Unit,
+    remoteContentRules: RemoteContentRules?,
+    onChangeRules: ((RemoteContentRules) -> RemoteContentRules) -> Unit,
+    extras: @Composable () -> Unit,
+) {
+    var showRemoteOnce by rememberSaveable(mail.id.value) { mutableStateOf(false) }
+    var remoteBarClosed by rememberSaveable(mail.id.value) { mutableStateOf(false) }
+    val remoteSites = remember(mail.bodyHtml) { mail.bodyHtml?.let(::remoteSites).orEmpty() }
+    val remoteContent = if (showRemoteOnce) RemoteContent.All
+    else remoteContentRules?.allowedFor(mail, remoteSites) ?: RemoteContent.None
     val hasRemoteContent = remember(mail.bodyHtml) { mail.bodyHtml != null && hasRemoteContent(mail.bodyHtml) }
     // Laying out a very long Text freezes the app, so long plain text goes to the web view too.
     val html = remember(mail.body, mail.bodyHtml) {
@@ -190,17 +212,21 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
                     TextButton(onClick = onRetry) { Text("Retry") }
                 }
             }
-            if (hasRemoteContent && !allowRemoteContent) {
-                Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Images from the internet are hidden.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { allowRemoteContent = true }) { Text("Load images") }
-                }
-            }
+        }
+        val blockedSites = if (remoteContent is RemoteContent.Sites) remoteSites - remoteContent.hosts else remoteSites
+        val somethingBlocked = when (remoteContent) {
+            RemoteContent.None -> hasRemoteContent
+            is RemoteContent.Sites -> blockedSites.isNotEmpty()
+            RemoteContent.All -> false
+        }
+        if (somethingBlocked && remoteContentRules != null && !remoteBarClosed) {
+            RemoteContentBar(
+                mail = mail,
+                blockedSites = blockedSites,
+                onShowOnce = { showRemoteOnce = true },
+                onChangeRules = onChangeRules,
+                onClose = { remoteBarClosed = true },
+            )
         }
         HorizontalDivider()
 
@@ -209,7 +235,7 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
             // The web view scrolls by itself, so it fills the rest of the screen.
             HtmlView(
                 html = html,
-                allowRemoteContent = allowRemoteContent,
+                remoteContent = remoteContent,
                 onLink = { url ->
                     if (url.startsWith("mailto:", ignoreCase = true)) openLink(url)
                     else if (isExternalLink(url)) clickedLink = url

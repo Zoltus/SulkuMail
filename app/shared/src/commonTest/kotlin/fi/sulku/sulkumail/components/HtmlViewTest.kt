@@ -1,5 +1,11 @@
 package fi.sulku.sulkumail.components
 
+import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.RemoteContent
+import fi.sulku.sulkumail.data.model.RemoteContentRules
+import fi.sulku.sulkumail.data.model.UserId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -22,10 +28,44 @@ class HtmlViewTest {
 
     @Test
     fun policyBlocksScriptsAndRemoteContentUntilAllowed() {
-        val blocked = mailHtmlDocument("<p>Hi</p>", allowRemoteContent = false)
+        val blocked = mailHtmlDocument("<p>Hi</p>", RemoteContent.None)
         assertTrue("default-src 'none'" in blocked)
         assertFalse("https:" in blocked)
-        assertTrue("img-src data: https: http:" in mailHtmlDocument("<p>Hi</p>", allowRemoteContent = true))
+        assertTrue("img-src data: https: http:" in mailHtmlDocument("<p>Hi</p>", RemoteContent.All))
+    }
+
+    @Test
+    fun listsTheSitesContentComesFrom() {
+        val html = """
+            <img src="https://A.example.com/x.png"><img src='//b.example.com:8080?x'><td background=http://c.example.com>
+            <style>@import "https://d.example.com/a.css"; p { background: url(https://e.example.com/a) }</style>
+            <img src="https://bank.com@f.example.com/x"><a href="https://link.example.com">x</a>
+            <img src="https://evil.com;script-src*/x"><img src="https://a.example.com/y.png">
+        """
+        assertEquals(
+            setOf("a.example.com", "b.example.com:8080", "c.example.com", "d.example.com", "e.example.com", "f.example.com"),
+            remoteSites(html),
+        )
+    }
+
+    @Test
+    fun policyAllowsOnlyTheChosenSites() {
+        val page = mailHtmlDocument("<link rel=x>", RemoteContent.Sites(setOf("a.com", "b.com\"; script-src *")))
+        assertTrue("img-src data: https://a.com http://a.com;" in page)
+        assertTrue("<x-link" in page)
+        assertFalse("script-src" in page)
+    }
+
+    @Test
+    fun rulesDecideWhatAMailMayLoad() {
+        val mail = Mail(UserId("u"), MailId("m"), "Shop <News@shop.com>", emptyList(), "", receivedAtEpochMillis = 0)
+        val sites = setOf("a.com", "b.com")
+        assertEquals(RemoteContent.None, RemoteContentRules().allowedFor(mail, sites))
+        assertEquals(RemoteContent.Sites(setOf("a.com")), RemoteContentRules(sites = setOf("a.com", "c.com")).allowedFor(mail, sites))
+        val trusted = RemoteContentRules().allowSender(mail)
+        assertEquals(setOf("news@shop.com"), trusted.senders)
+        assertEquals(RemoteContent.All, trusted.allowedFor(mail, sites))
+        assertEquals(RemoteContent.None, trusted.allowedFor(mail.copy(folder = Folder.SPAM), sites))
     }
 
     @Test
@@ -33,9 +73,9 @@ class HtmlViewTest {
         val html = "<meta http-equiv=refresh><BASE href=x><me<meta >ta ><link rel=dns-prefetch><metal>"
         assertTrue(
             "<x-meta http-equiv=refresh><x-BASE href=x><me<x-meta >ta ><x-link rel=dns-prefetch><metal>" in
-                mailHtmlDocument(html, allowRemoteContent = false)
+                mailHtmlDocument(html, RemoteContent.None)
         )
-        assertTrue("<link rel=dns-prefetch>" in mailHtmlDocument(html, allowRemoteContent = true)) // stylesheets
+        assertTrue("<link rel=dns-prefetch>" in mailHtmlDocument(html, RemoteContent.All)) // stylesheets
     }
 
     @Test

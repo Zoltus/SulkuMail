@@ -16,10 +16,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import fi.sulku.sulkumail.data.model.RemoteContent
 
 @Composable
-actual fun HtmlView(html: String, allowRemoteContent: Boolean, onLink: (url: String) -> Unit, modifier: Modifier) {
-    val page = remember(html, allowRemoteContent) { mailHtmlDocument(html, allowRemoteContent) }
+actual fun HtmlView(html: String, remoteContent: RemoteContent, onLink: (url: String) -> Unit, modifier: Modifier) {
+    val page = remember(html, remoteContent) { mailHtmlDocument(html, remoteContent) }
     val currentOnLink by rememberUpdatedState(onLink)
     var crashed by remember { mutableStateOf(false) }
     if (crashed) {
@@ -58,7 +59,7 @@ actual fun HtmlView(html: String, allowRemoteContent: Boolean, onLink: (url: Str
         },
         update = { view ->
             // Besides the page's policy: no network at all until remote content is allowed.
-            view.settings.blockNetworkLoads = !allowRemoteContent
+            view.settings.blockNetworkLoads = remoteContent == RemoteContent.None
             if (view.tag != page) {
                 view.tag = page
                 view.loadDataWithBaseURL(null, page, "text/html", "utf-8", null)

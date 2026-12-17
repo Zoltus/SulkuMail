@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.SwingPanel
+import fi.sulku.sulkumail.data.model.RemoteContent
 import javafx.application.Platform
 import javafx.embed.swing.JFXPanel
 import javafx.scene.Scene
@@ -21,8 +22,8 @@ import org.w3c.dom.html.HTMLAreaElement
 
 /** JavaFX's WebView (WebKit) inside a Swing panel, since Compose for desktop has no web view. */
 @Composable
-actual fun HtmlView(html: String, allowRemoteContent: Boolean, onLink: (url: String) -> Unit, modifier: Modifier) {
-    val page = remember(html, allowRemoteContent) { mailHtmlDocument(html, allowRemoteContent) }
+actual fun HtmlView(html: String, remoteContent: RemoteContent, onLink: (url: String) -> Unit, modifier: Modifier) {
+    val page = remember(html, remoteContent) { mailHtmlDocument(html, remoteContent) }
     val currentOnLink by rememberUpdatedState(onLink)
     SwingPanel(
         modifier = modifier,

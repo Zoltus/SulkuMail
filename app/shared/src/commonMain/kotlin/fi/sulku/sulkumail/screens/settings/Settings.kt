@@ -11,6 +11,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
@@ -23,14 +25,19 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import compose.icons.FeatherIcons
+import compose.icons.feathericons.X
 import fi.sulku.sulkumail.AiSettingsViewModel
 import fi.sulku.sulkumail.AiTest
+import fi.sulku.sulkumail.RemoteContentViewModel
 import fi.sulku.sulkumail.data.model.AiSettings
 import fi.sulku.sulkumail.data.model.DEFAULT_SUMMARY_INSTRUCTIONS
+import fi.sulku.sulkumail.data.model.RemoteContentRules
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -38,6 +45,36 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(25.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
         AiSettingsSection(Modifier.padding(top = 24.dp))
+        RemoteContentSection(Modifier.padding(top = 24.dp))
+    }
+}
+
+/** The senders and sites allowed from the mail view, to take back. */
+@Composable
+private fun RemoteContentSection(modifier: Modifier = Modifier, viewModel: RemoteContentViewModel = koinViewModel()) {
+    val rules = viewModel.rules.collectAsStateWithLifecycle().value ?: return
+    Column(modifier.widthIn(max = 600.dp)) {
+        Text("Remote content", style = MaterialTheme.typography.titleLarge)
+        Text(
+            if (rules == RemoteContentRules()) "Blocked in every mail. Senders and sites you allow are listed here."
+            else "Blocked, except from these senders and sites:",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        rules.senders.sorted().forEach { sender ->
+            AllowedRow(sender, onRemove = { viewModel.update { it.copy(senders = it.senders - sender) } })
+        }
+        rules.sites.sorted().forEach { site ->
+            AllowedRow(site, onRemove = { viewModel.update { it.copy(sites = it.sites - site) } })
+        }
+    }
+}
+
+@Composable
+private fun AllowedRow(name: String, onRemove: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f))
+        IconButton(onClick = onRemove) { Icon(FeatherIcons.X, contentDescription = "Block again") }
     }
 }
 

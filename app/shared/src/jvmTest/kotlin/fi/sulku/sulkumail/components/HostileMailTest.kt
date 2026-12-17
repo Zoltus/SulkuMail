@@ -1,6 +1,7 @@
 package fi.sulku.sulkumail.components
 
 import com.sun.net.httpserver.HttpServer
+import fi.sulku.sulkumail.data.model.RemoteContent
 import javafx.application.Platform
 import java.awt.GraphicsEnvironment
 import java.net.InetSocketAddress
@@ -29,11 +30,11 @@ class HostileMailTest {
     fun tearDown() = server.stop(0)
 
     /** Opens the mail, clicks the element with the ID `click` if there is one, and returns the text left showing. */
-    private fun open(html: String, allowRemoteContent: Boolean = false): String {
+    private fun open(html: String, remoteContent: RemoteContent = RemoteContent.None): String {
         requests.clear()
         opened.clear()
         val panel = MailWebPanel { opened += it }
-        panel.show(mailHtmlDocument(html, allowRemoteContent))
+        panel.show(mailHtmlDocument(html, remoteContent))
         Thread.sleep(500)
         script(panel, "document.getElementById('click')?.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}))")
         Thread.sleep(500)
@@ -66,9 +67,17 @@ class HostileMailTest {
     }
 
     @Test
+    fun onlyAllowedSitesAreContacted() {
+        if (GraphicsEnvironment.isHeadless()) return
+        val otherUrl = url.replace("127.0.0.1", "localhost") // the same server under another name
+        open("<img src='$url/allowed'><img src='$otherUrl/blocked'>", RemoteContent.Sites(setOf(linkHost(url) + ":${server.address.port}")))
+        assertEquals(listOf("/allowed"), requests.distinct())
+    }
+
+    @Test
     fun aMailCantOpenPagesByItself() {
         if (GraphicsEnvironment.isHeadless()) return
-        for (remote in listOf(false, true)) {
+        for (remote in listOf(RemoteContent.None, RemoteContent.All)) {
             for (tag in listOf("<meta http-equiv=refresh content='0;url=$url/x'>", "<META/http-equiv=refresh content='0;url=$url/x'>")) {
                 assertEquals("Hi", open("Hi $tag", remote))
                 assertEquals(emptyList(), requests)
