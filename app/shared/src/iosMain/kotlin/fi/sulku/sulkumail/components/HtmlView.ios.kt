@@ -42,7 +42,7 @@ actual fun HtmlView(html: String, allowRemoteContent: Boolean, onLink: (url: Str
     )
 }
 
-/** Hands clicked links out instead of opening them inside the mail view. */
+/** Hands tapped links out, and lets nothing but the mail itself load: it can't send the reader to a page. */
 private class MailNavigationDelegate(private val onLink: (String) -> Unit) : NSObject(), WKNavigationDelegateProtocol {
     var loadedPage: String? = null
 
@@ -52,11 +52,11 @@ private class MailNavigationDelegate(private val onLink: (String) -> Unit) : NSO
         decisionHandler: (WKNavigationActionPolicy) -> Unit,
     ) {
         val url = decidePolicyForNavigationAction.request.URL?.absoluteString
-        if (decidePolicyForNavigationAction.navigationType == WKNavigationTypeLinkActivated && url != null) {
-            onLink(url)
-            decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
-        } else {
-            decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyAllow)
-        }
+        val tapped = decidePolicyForNavigationAction.navigationType == WKNavigationTypeLinkActivated
+        if (tapped && url != null) onLink(url)
+        decisionHandler(
+            if (!tapped && url == "about:blank") WKNavigationActionPolicy.WKNavigationActionPolicyAllow
+            else WKNavigationActionPolicy.WKNavigationActionPolicyCancel
+        )
     }
 }

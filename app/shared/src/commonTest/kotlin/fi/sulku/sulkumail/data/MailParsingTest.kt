@@ -27,6 +27,21 @@ class MailParsingTest {
     }
 
     @Test
+    fun aSenderCantShowSomeoneElsesAddress() {
+        val disguised = listOf(
+            "Bank <evil@x.com> (<good@bank.com>)",
+            "evil@x.com (good@bank.com <good@bank.com>)",
+            "\"good@bank.com <good@bank.com>\" <evil@x.com>",
+            "\"Bank \\\" <good@bank.com>\" <evil@x.com>",
+            "good@bank.com <evil@x.com>",
+        )
+        disguised.forEach { assertEquals("evil@x.com", emailOf(it), it) }
+        assertEquals("Bank", displayNameOf("Bank <evil@x.com> (<good@bank.com>)"))
+        assertEquals("evil@x.com", displayNameOf("\"good@bank.com\" <evil@x.com>"))
+        assertEquals("\"unclosed <a@b.com>", emailOf("\"unclosed <a@b.com>"))
+    }
+
+    @Test
     fun decodesGmailSnippetEntities() {
         assertEquals("It's \"5 < 6\" & more", "It&#39;s &quot;5 &lt; 6&quot; &amp; more".decodeHtmlEntities())
         assertEquals("é 😀", "&#233; 😀".decodeHtmlEntities())

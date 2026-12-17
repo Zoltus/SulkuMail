@@ -1,7 +1,9 @@
 package fi.sulku.sulkumail.data
 
+import fi.sulku.sulkumail.components.hasRemoteContent
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.MailContent
+import fi.sulku.sulkumail.data.model.emailOf
 import fi.sulku.sulkumail.data.remote.InlineImage
 import fi.sulku.sulkumail.data.remote.canShowInline
 import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
@@ -10,12 +12,16 @@ import fi.sulku.sulkumail.data.remote.gmail.GmailPart
 import fi.sulku.sulkumail.data.remote.gmail.inlineImages
 import fi.sulku.sulkumail.data.remote.gmail.toContent
 import fi.sulku.sulkumail.data.remote.htmlToText
+import fi.sulku.sulkumail.data.remote.inlineImageIds
 import fi.sulku.sulkumail.data.remote.withInlineImages
 import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 class MailContentTest {
     @Test
@@ -27,6 +33,30 @@ class MailContentTest {
             <script>alert(1)</script><p>&copy; 2026 &amp; more</p></body></html>
         """
         assertEquals("Hello there,\nline one\nline two\n\n• first\n• second\n© 2026 & more", htmlToText(html))
+    }
+
+    @Test
+    fun unclosedHiddenPartsAreKept() {
+        assertEquals("a <!-- b", htmlToText("<head><style>x</style >a <!-- b"))
+        assertEquals("Header", htmlToText("<header>Header</header>"))
+    }
+
+    /** Each of these took minutes with patterns that search the rest of the mail again at every step. */
+    @Test
+    fun hostileTextDoesntFreezeTheApp() {
+        val length = 2_000_000
+        val time = measureTime {
+            for (part in listOf("<", "<!--", "<style>", "<li ", "<br ", "</p ", "&", "<link ", "src=", "cid:", "\"", "(")) {
+                val text = part.repeat(length / part.length)
+                htmlToText(text)
+                hasRemoteContent(text)
+                inlineImageIds(text)
+                emailOf(text)
+            }
+            hasRemoteContent("src=" + " ".repeat(length))
+            hasRemoteContent("url(" + " ".repeat(length))
+        }
+        assertTrue(time < 20.seconds, "took $time")
     }
 
     @Test
@@ -122,5 +152,6 @@ class MailContentTest {
         assertEquals("_.._evil.exe", fileName("..\\..\\evil.exe"))
         assertEquals("report_fdp.exe", fileName("report\u202Efdp.exe"))
         assertEquals("attachment", fileName(" .. "))
+        assertEquals("report.pdf .exe", fileName("report.pdf" + " \u00A0".repeat(50) + ".exe"))
     }
 }

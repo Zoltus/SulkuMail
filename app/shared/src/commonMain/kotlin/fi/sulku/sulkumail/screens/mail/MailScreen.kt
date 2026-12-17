@@ -43,6 +43,7 @@ import fi.sulku.sulkumail.components.HtmlView
 import fi.sulku.sulkumail.components.StarButton
 import fi.sulku.sulkumail.components.hasRemoteContent
 import fi.sulku.sulkumail.components.isExternalLink
+import fi.sulku.sulkumail.components.plainTextToHtml
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
@@ -128,6 +129,10 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
     // Asked again for each mail; loading them tells the sender the mail was opened.
     var allowRemoteContent by rememberSaveable(mail.id.value) { mutableStateOf(false) }
     val hasRemoteContent = remember(mail.bodyHtml) { mail.bodyHtml != null && hasRemoteContent(mail.bodyHtml) }
+    // Laying out a very long Text freezes the app, so long plain text goes to the web view too.
+    val html = remember(mail.body, mail.bodyHtml) {
+        mail.bodyHtml ?: mail.body?.takeIf { it.length > MAX_TEXT_LENGTH }?.let(::plainTextToHtml)
+    }
     val uriHandler = LocalUriHandler.current
 
     Column(Modifier.fillMaxSize()) {
@@ -168,10 +173,10 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
         HorizontalDivider()
 
         val bodyModifier = Modifier.weight(1f).fillMaxWidth()
-        if (mail.bodyHtml != null) {
+        if (html != null) {
             // The web view scrolls by itself, so it fills the rest of the screen.
             HtmlView(
-                html = mail.bodyHtml,
+                html = html,
                 allowRemoteContent = allowRemoteContent,
                 onLink = { url -> if (isExternalLink(url)) runCatching { uriHandler.openUri(url) } },
                 modifier = bodyModifier,
@@ -187,6 +192,8 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
         }
     }
 }
+
+private const val MAX_TEXT_LENGTH = 50_000
 
 /** The AI summary, or the button to make one once the body is downloaded. */
 @Composable

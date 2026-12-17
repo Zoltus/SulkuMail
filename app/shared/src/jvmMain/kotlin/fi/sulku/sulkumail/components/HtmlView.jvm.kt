@@ -12,6 +12,12 @@ import javafx.scene.Scene
 import javafx.scene.input.ScrollEvent
 import javafx.scene.web.WebEngine
 import javafx.scene.web.WebView
+import org.w3c.dom.Document
+import org.w3c.dom.Node
+import org.w3c.dom.events.EventListener
+import org.w3c.dom.events.EventTarget
+import org.w3c.dom.html.HTMLAnchorElement
+import org.w3c.dom.html.HTMLAreaElement
 
 /** JavaFX's WebView (WebKit) inside a Swing panel, since Compose for desktop has no web view. */
 @Composable
@@ -29,8 +35,9 @@ actual fun HtmlView(html: String, allowRemoteContent: Boolean, onLink: (url: Str
  * Everything touching the WebView runs on the JavaFX thread, whose queue keeps the order:
  * creating it always comes before the first [show].
  */
-private class MailWebPanel(private val onLink: (String) -> Unit) : JFXPanel() {
-    private lateinit var engine: WebEngine
+internal class MailWebPanel(private val onLink: (String) -> Unit) : JFXPanel() {
+    internal lateinit var engine: WebEngine
+        private set
     private var page: String? = null
 
     init {
@@ -40,15 +47,31 @@ private class MailWebPanel(private val onLink: (String) -> Unit) : JFXPanel() {
             val view = WebView()
             engine = view.engine
             engine.isJavaScriptEnabled = false
-            // JavaFX can't cancel a navigation, so a clicked link is handed out and the mail reloaded.
+            engine.documentProperty().addListener { _, _, document -> document?.let(::takeLinkClicks) }
+            // Nothing else should leave the mail. If something still does, the view is emptied, and
+            // the page is never opened in the browser: that must take a click.
             engine.locationProperty().addListener { _, _, url ->
-                if (!url.isNullOrEmpty() && url != "about:blank") {
-                    onLink(url)
-                    Platform.runLater { page?.let(engine::loadContent) }
-                }
+                if (!url.isNullOrEmpty() && url != "about:blank") Platform.runLater { engine.loadContent("") }
             }
             scrollInstantly(view)
             scene = Scene(view)
+        }
+    }
+
+    /** Hands clicked links out before WebKit follows them. Right-clicking one would offer to open it here. */
+    private fun takeLinkClicks(document: Document) {
+        val listener = EventListener { event ->
+            val link = generateSequence(event.target as? Node) { it.parentNode }
+                .firstOrNull { it.nodeName.lowercase() in linkTags } ?: return@EventListener
+            event.preventDefault()
+            if (event.type != "click") return@EventListener
+            when (link) {
+                is HTMLAnchorElement -> onLink(link.href)
+                is HTMLAreaElement -> onLink(link.href) // a part of an image
+            }
+        }
+        for (type in listOf("click", "auxclick", "contextmenu")) {
+            (document as EventTarget).addEventListener(type, listener, true)
         }
     }
 
@@ -67,6 +90,7 @@ private class MailWebPanel(private val onLink: (String) -> Unit) : JFXPanel() {
 
     private companion object {
         const val SCROLL_SPEED = 3.0
+        val linkTags = setOf("a", "area")
     }
 
     fun show(newPage: String) = Platform.runLater {

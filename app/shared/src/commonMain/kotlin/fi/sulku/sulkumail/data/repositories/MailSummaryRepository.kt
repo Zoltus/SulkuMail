@@ -37,8 +37,9 @@ internal const val UNTRUSTED_MAIL =
  */
 internal fun summaryPrompt(mail: Mail, body: String): String {
     val text = "From: ${mail.sender}\nSubject: ${mail.subject}\n\n${body.take(MAX_SUMMARY_INPUT)}"
-    return "<email>\n" + text.replace(emailTag, "") + "\n</email>"
+    return "<email>\n" + text.replace(emailTag, "(") + "\n</email>"
 }
 
-private val emailTag = Regex("(?i)</?email>")
+/** The `<` of an email tag. Replaced, not removed: removing one could leave another, as in `</em</email>ail>`. */
+private val emailTag = Regex("""(?i)<(?=\s*/?\s*email)""")
 private const val MAX_SUMMARY_INPUT = 12_000

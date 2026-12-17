@@ -24,6 +24,7 @@ expect fun HtmlView(
  */
 internal fun mailHtmlDocument(html: String, allowRemoteContent: Boolean): String {
     val remote = if (allowRemoteContent) "https: http:" else ""
+    val safeHtml = html.replace(if (allowRemoteContent) pageTags else pageAndLinkTags, "<x-")
     return """
         <!DOCTYPE html>
         <html><head>
@@ -31,16 +32,32 @@ internal fun mailHtmlDocument(html: String, allowRemoteContent: Boolean): String
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>body { margin: 12px; font-family: sans-serif; overflow-wrap: break-word } img { max-width: 100%; height: auto }</style>
         </head>
-    """.trimIndent() + "<body>$html</body></html>"
+    """.trimIndent() + "<body>$safeHtml</body></html>"
 }
+
+/**
+ * Tags the policy doesn't cover. `<meta>` can open another page as soon as the mail is shown, and
+ * `<base>` changes where links go. `<link>` can make the engine look up a server's address, which
+ * tells the sender the mail was opened. They're renamed to a tag that does nothing; removing them
+ * could join the text around them into a new one.
+ */
+private val pageTags = Regex("""(?i)<(?=(?:meta|base)[\s/>])""")
+private val pageAndLinkTags = Regex("""(?i)<(?=(?:meta|base|link)[\s/>])""")
+
+/** For plain text too long for a normal text field; the web view shows any length. */
+fun plainTextToHtml(text: String): String =
+    "<pre style=\"white-space: pre-wrap; font-family: inherit\">" +
+        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</pre>"
 
 /** Whether [html] loads images, styles or fonts from the internet, so "Load images" is worth offering. */
 fun hasRemoteContent(html: String): Boolean = remoteContent.containsMatchIn(html)
 
+// The `++`, `*+` and `?+` never give back what they matched. Without them, a mail with a long run of
+// spaces would keep this busy for minutes.
 private val remoteContent = Regex(
-    """(?i)\b(?:src|srcset|background|poster)\s*=\s*["']?\s*(?:https?:)?//""" +
-        """|url\(\s*["']?\s*(?:https?:)?//""" +
-        """|<link\b[^>]*\bhref\s*=\s*["']?\s*(?:https?:)?//""",
+    """(?i)\b(?:src|srcset|background|poster)\s*+=\s*+["']?+\s*+(?:https?:)?//""" +
+        """|url\(\s*+["']?+\s*+(?:https?:)?//""" +
+        """|<link\b[^<>]*\bhref\s*+=\s*+["']?+\s*+(?:https?:)?//""",
 )
 
 /** Links that may leave the app: web pages and mail addresses, not `javascript:`, `file:` and the like. */

@@ -28,6 +28,21 @@ class HtmlViewTest {
     }
 
     @Test
+    fun pageLevelTagsDoNothing() {
+        val html = "<meta http-equiv=refresh><BASE href=x><me<meta >ta ><link rel=dns-prefetch><metal>"
+        assertTrue(
+            "<x-meta http-equiv=refresh><x-BASE href=x><me<x-meta >ta ><x-link rel=dns-prefetch><metal>" in
+                mailHtmlDocument(html, allowRemoteContent = false)
+        )
+        assertTrue("<link rel=dns-prefetch>" in mailHtmlDocument(html, allowRemoteContent = true)) // stylesheets
+    }
+
+    @Test
+    fun plainTextIsntReadAsHtml() {
+        assertTrue("a &lt;b&gt; &amp;amp;" in plainTextToHtml("a <b> &amp;"))
+    }
+
+    @Test
     fun onlyWebAndMailLinksLeaveTheApp() {
         assertTrue(isExternalLink("https://example.com"))
         assertTrue(isExternalLink("MAILTO:someone@example.com"))

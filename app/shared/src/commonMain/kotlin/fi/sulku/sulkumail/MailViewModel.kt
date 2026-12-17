@@ -2,6 +2,7 @@ package fi.sulku.sulkumail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import fi.sulku.sulkumail.data.markAsDownloaded
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.User
@@ -94,6 +95,7 @@ class MailViewModel(
                 try {
                     val user = userRepo.getUser(route.userId) ?: error("The account was removed")
                     file.write(mailSync.downloadAttachment(user, route.mailId, attachment))
+                    file.markAsDownloaded()
                     SaveState.Saved
                 } catch (e: Exception) {
                     // Android creates the file when it's chosen; don't leave it behind empty.

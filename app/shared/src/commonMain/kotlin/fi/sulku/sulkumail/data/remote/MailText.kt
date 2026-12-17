@@ -3,9 +3,11 @@ package fi.sulku.sulkumail.data.remote
 /**
  * Readable text from an HTML mail body, for mails without a plain-text version. Whitespace in
  * the source is collapsed like a browser does; block elements and `<br>` become line breaks.
+ *
+ * Anyone can send mail, so each step takes time in proportion to the length, whatever the content:
+ * a tag pattern stops at the next `<`, or a mail of only `<<<<` would freeze the app.
  */
-internal fun htmlToText(html: String): String = html
-    .replace(hiddenElements, "")
+internal fun htmlToText(html: String): String = removeHiddenElements(html)
     .replace(whitespace, " ")
     .replace(lineBreaks, "\n")
     .replace(listItems, "\n• ")
@@ -16,11 +18,30 @@ internal fun htmlToText(html: String): String = html
     .replace(blankLines, "\n\n")
     .trim()
 
-private val hiddenElements = Regex("""(?is)<!--.*?-->|<(head|style|script|title)\b.*?</\1\s*>""")
+/** Drops comments and elements whose content isn't shown. One that's never closed is left in. */
+private fun removeHiddenElements(html: String): String = buildString {
+    val neverClosed = mutableSetOf<String>()
+    var position = 0
+    for (start in hiddenStart.findAll(html)) {
+        if (start.range.first < position) continue // inside the one just dropped
+        val closing = if (start.value == "<!--") "-->" else "</" + start.value.drop(1).lowercase()
+        if (closing in neverClosed) continue
+        val end = html.indexOf(closing, start.range.last + 1, ignoreCase = true)
+        if (end < 0) {
+            neverClosed += closing // so the rest isn't searched again for every one that follows
+            continue
+        }
+        appendRange(html, position, start.range.first)
+        position = html.indexOf('>', end).let { if (it < 0) html.length else it + 1 }
+    }
+    appendRange(html, position, html.length)
+}
+
+private val hiddenStart = Regex("""(?i)<(?:!--|(?:head|style|script|title)\b)""")
 private val whitespace = Regex("""\s+""")
 private val lineBreaks = Regex("""(?i)<br\s*/?>|</(p|div|tr|h[1-6]|table|blockquote|ul|ol)\s*>""")
-private val listItems = Regex("""(?i)<li\b[^>]*>""")
-private val tags = Regex("""<[^>]*>""")
+private val listItems = Regex("""(?i)<li\b[^<>]*>""")
+private val tags = Regex("""<[^<>]*>""")
 private val blankLines = Regex("""\n{3,}""")
 
 /**

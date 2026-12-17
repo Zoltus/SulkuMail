@@ -20,10 +20,33 @@ fun splitAddresses(header: String?): List<String> {
     return result.filter { it.isNotEmpty() }
 }
 
-/** Email part of `Name <email>`, or the address itself when it's bare. */
+/**
+ * Email part of `Name <email>`, or the address itself when it's bare. Quoted names and (comments)
+ * are skipped, because a sender can put someone else's address in them: `<me@evil.com> (<you@bank.com>)`.
+ */
 fun emailOf(address: String): String =
-    address.substringAfterLast('<', address).substringBefore('>').trim()
+    withoutQuotesAndComments(address).substringAfterLast('<').substringBefore('>').trim().ifEmpty { address.trim() }
 
 /** What to show for an address: the display name of `"Name" <email>`, else the email. */
-fun displayNameOf(address: String): String =
-    address.substringBefore('<', "").trim().trim('"').ifBlank { emailOf(address) }
+fun displayNameOf(address: String): String {
+    val name = address.substringBefore('<', "").trim().trim('"')
+    // A name with an address in it may be posing as someone else, so the real one is shown.
+    return if (name.isBlank() || '@' in name) emailOf(address) else name
+}
+
+private fun withoutQuotesAndComments(address: String): String = buildString {
+    var inQuotes = false
+    var commentDepth = 0
+    var escaped = false
+    for (c in address) {
+        when {
+            escaped -> escaped = false
+            c == '\\' && (inQuotes || commentDepth > 0) -> escaped = true
+            c == '"' && commentDepth == 0 -> inQuotes = !inQuotes
+            inQuotes -> {}
+            c == '(' -> commentDepth++
+            c == ')' && commentDepth > 0 -> commentDepth--
+            commentDepth == 0 -> append(c)
+        }
+    }
+}
