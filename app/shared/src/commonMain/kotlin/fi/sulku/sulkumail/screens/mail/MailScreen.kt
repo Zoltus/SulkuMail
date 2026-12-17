@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,16 +33,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Paperclip
+import compose.icons.feathericons.Trash2
 import fi.sulku.sulkumail.MailViewModel
 import fi.sulku.sulkumail.SyncState
 import fi.sulku.sulkumail.components.HtmlView
+import fi.sulku.sulkumail.components.StarButton
 import fi.sulku.sulkumail.components.hasRemoteContent
 import fi.sulku.sulkumail.components.isExternalLink
 import fi.sulku.sulkumail.data.model.Attachment
+import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.model.emailOf
 import fi.sulku.sulkumail.navigation.Route
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
@@ -59,23 +65,46 @@ fun MailScreen(
     val mail by viewModel.mail.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
     val summaryState by viewModel.summaryState.collectAsStateWithLifecycle()
+    val changeError by viewModel.changeError.collectAsStateWithLifecycle()
+    val deleting by viewModel.deleting.collectAsStateWithLifecycle()
+
+    // Closes once the mail is gone: deleted here, or found missing on the server by a refresh.
+    LaunchedEffect(viewModel) {
+        viewModel.mail.dropWhile { it == null }.first { it == null }
+        onBack()
+    }
 
     Column(modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, top = 16.dp, end = 25.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = 12.dp, top = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) { Icon(FeatherIcons.ArrowLeft, contentDescription = "Back") }
-            Text(
-                mail?.subject?.ifBlank { "(no subject)" }.orEmpty(),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-            )
+            Spacer(Modifier.weight(1f))
+            mail?.let {
+                TextButton(onClick = { viewModel.setRead(!it.isRead) }) {
+                    Text(if (it.isRead) "Mark as unread" else "Mark as read")
+                }
+                StarButton(it.isStarred, viewModel::setStarred)
+                if (it.folder != Folder.TRASH) {
+                    IconButton(onClick = viewModel::delete, enabled = !deleting) {
+                        Icon(FeatherIcons.Trash2, contentDescription = "Move to trash")
+                    }
+                }
+            }
         }
-        // Same height either way, so the content doesn't jump when the download ends.
-        if (downloadState == SyncState.Syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(
+            mail?.subject?.ifBlank { "(no subject)" }.orEmpty(),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(horizontal = 25.dp, vertical = 8.dp),
+        )
+        // Same height either way, so the content doesn't jump when it ends.
+        if (downloadState == SyncState.Syncing || deleting) LinearProgressIndicator(Modifier.fillMaxWidth())
         else Spacer(Modifier.height(4.dp))
 
+        changeError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 25.dp, vertical = 4.dp))
+        }
         mail?.let {
             MailContent(it, downloadState, onRetry = viewModel::downloadContent) {
                 Summary(it, summaryState, onSummarize = viewModel::summarize)

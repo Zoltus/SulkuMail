@@ -37,3 +37,10 @@ internal class GmailBody(val data: String? = null, val attachmentId: String? = n
 
 @Serializable
 internal class GmailHeader(val name: String, val value: String)
+
+/** Gmail keeps read and starred as labels. */
+@Serializable
+internal class GmailLabelChange(
+    val addLabelIds: List<String> = emptyList(),
+    val removeLabelIds: List<String> = emptyList(),
+)

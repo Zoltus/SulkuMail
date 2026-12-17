@@ -28,6 +28,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.RefreshCw
 import fi.sulku.sulkumail.MailsViewModel
 import fi.sulku.sulkumail.SyncState
+import fi.sulku.sulkumail.components.StarButton
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.displayNameOf
@@ -51,6 +52,7 @@ fun MailsScreen(
 ) {
     val mails by viewModel.mails.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
+    val changeError by viewModel.changeError.collectAsStateWithLifecycle()
     val syncing = syncState == SyncState.Syncing
 
     Column(modifier.fillMaxSize()) {
@@ -76,8 +78,8 @@ fun MailsScreen(
         // Same height either way, so the list doesn't jump when a fetch starts or ends.
         if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
 
-        (syncState as? SyncState.Error)?.let {
-            Text(it.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 25.dp, vertical = 8.dp))
+        listOfNotNull((syncState as? SyncState.Error)?.message, changeError).forEach {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 25.dp, vertical = 8.dp))
         }
         if (mails.isEmpty() && !syncing) {
             Text(
@@ -88,7 +90,7 @@ fun MailsScreen(
         }
         LazyColumn(Modifier.fillMaxSize()) {
             items(mails, key = { it.id.value }) { mail ->
-                MailRow(mail, onClick = { onOpen(mail) })
+                MailRow(mail, onClick = { onOpen(mail) }, onStar = { viewModel.setStarred(mail, it) })
                 HorizontalDivider()
             }
         }
@@ -96,9 +98,21 @@ fun MailsScreen(
 }
 
 @Composable
-private fun MailRow(mail: Mail, onClick: () -> Unit) {
+private fun MailRow(mail: Mail, onClick: () -> Unit, onStar: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 25.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MailSummaryLines(mail, Modifier.weight(1f))
+        StarButton(mail.isStarred, onStar)
+    }
+}
+
+/** Sender and time, subject, and preview; bold while unread. */
+@Composable
+private fun MailSummaryLines(mail: Mail, modifier: Modifier) {
     val weight = if (mail.isRead) FontWeight.Normal else FontWeight.Bold
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 25.dp, vertical = 10.dp)) {
+    Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 displayNameOf(mail.sender),

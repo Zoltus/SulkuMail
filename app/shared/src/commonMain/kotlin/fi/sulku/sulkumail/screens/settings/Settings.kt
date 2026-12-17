@@ -8,21 +8,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fi.sulku.sulkumail.AiSettingsViewModel
@@ -46,9 +48,9 @@ private fun AiSettingsSection(modifier: Modifier = Modifier, viewModel: AiSettin
     // Edited here and only stored on Save; keyed by the stored value so it shows once loaded.
     var baseUrl by rememberSaveable(saved) { mutableStateOf(saved.baseUrl) }
     var model by rememberSaveable(saved) { mutableStateOf(saved.model) }
-    var apiKey by rememberSaveable(saved) { mutableStateOf(saved.apiKey) }
+    val apiKey = key(saved) { rememberTextFieldState(saved.apiKey) }
     var instructions by rememberSaveable(saved) { mutableStateOf(saved.summaryInstructions) }
-    val edited = AiSettings(baseUrl, model, apiKey, instructions)
+    val edited = AiSettings(baseUrl, model, apiKey.text.toString(), instructions)
 
     Column(modifier.widthIn(max = 600.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("AI", style = MaterialTheme.typography.titleLarge)
@@ -66,13 +68,7 @@ private fun AiSettingsSection(modifier: Modifier = Modifier, viewModel: AiSettin
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         )
         OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), label = { Text("Model") }, singleLine = true)
-        OutlinedTextField(
-            apiKey, { apiKey = it }, Modifier.fillMaxWidth(),
-            label = { Text("API key (optional)") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        )
+        OutlinedSecureTextField(apiKey, Modifier.fillMaxWidth(), label = { Text("API key (optional)") })
         OutlinedTextField(
             instructions, { instructions = it }, Modifier.fillMaxWidth(),
             label = { Text("How to summarize") },

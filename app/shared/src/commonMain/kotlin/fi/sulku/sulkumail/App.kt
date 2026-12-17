@@ -86,7 +86,8 @@ fun NavigationRoot(
                         )
                     }
                     is Route.MailRoute -> NavEntry(key) {
-                        MailScreen(route = key, onBack = { backStack.removeLastOrNull() })
+                        // Removes this screen only, so a second click (or a finished delete) can't close the list too.
+                        MailScreen(route = key, onBack = { backStack.remove(key) })
                     }
                     else -> error("Unknown route: $key")
                 }

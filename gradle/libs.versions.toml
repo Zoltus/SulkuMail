@@ -124,4 +124,4 @@ ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 room = { id = "androidx.room", version.ref = "room" }
 koin-compiler = { id = "io.insert-koin.compiler.plugin", version.ref = "koin-compiler" }
 buildConfig = { id = "com.github.gmazzo.buildconfig", version.ref = "buildConfig" }
-versions = { id = "com.github.ben-manes.versions", version = "0.67.0" }
+versions = { id = "io.github.ben-manes.versions", version = "0.67.0" }

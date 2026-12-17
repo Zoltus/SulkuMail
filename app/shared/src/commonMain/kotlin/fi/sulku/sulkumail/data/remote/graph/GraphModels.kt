@@ -54,3 +54,10 @@ internal class GraphAttachment(
     val size: Long = 0,
     val isInline: Boolean = false,
 )
+
+/** Only the given fields change; the others are left out of the request. */
+@Serializable
+internal class GraphMessageUpdate(val isRead: Boolean? = null, val flag: GraphFlag? = null)
+
+@Serializable
+internal class GraphMove(val destinationId: String)

@@ -34,6 +34,10 @@ class MailsViewModel(
     val syncState: StateFlow<SyncState>
         field = MutableStateFlow<SyncState>(SyncState.Idle)
 
+    /** The error of the last failed star click; cleared by the next one. */
+    val changeError: StateFlow<String?>
+        field = MutableStateFlow<String?>(null)
+
     private var sync: Job? = null
 
     init {
@@ -50,6 +54,19 @@ class MailsViewModel(
     /** Fetches new mail, unless a fetch is already running. */
     fun refresh() {
         if (sync?.isActive != true) startSync()
+    }
+
+    fun setStarred(mail: Mail, isStarred: Boolean) {
+        viewModelScope.launch {
+            val user = userRepo.getUser(route.userId) ?: return@launch
+            changeError.value = null
+            try {
+                mailSync.setStarred(user, mail.id, isStarred)
+            } catch (e: Exception) {
+                ensureActive()
+                changeError.value = e.message ?: "Starring the mail failed"
+            }
+        }
     }
 
     /** A running fetch is restarted, so a changed setting takes effect right away. */

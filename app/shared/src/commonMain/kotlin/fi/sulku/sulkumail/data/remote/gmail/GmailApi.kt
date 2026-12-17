@@ -17,7 +17,11 @@ import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -89,6 +93,24 @@ class GmailApi(private val http: HttpClient) : MailApi {
         return message.payload?.toContent() ?: MailContent("")
     }
 
+    override suspend fun setRead(accessToken: String, id: MailId, isRead: Boolean) =
+        setLabel(accessToken, id, UNREAD, !isRead)
+
+    override suspend fun setStarred(accessToken: String, id: MailId, isStarred: Boolean) =
+        setLabel(accessToken, id, STARRED, isStarred)
+
+    override suspend fun moveToTrash(accessToken: String, id: MailId) {
+        http.post("$BASE/messages/${id.value}/trash") { bearerAuth(accessToken) }
+    }
+
+    private suspend fun setLabel(accessToken: String, id: MailId, label: String, present: Boolean) {
+        http.post("$BASE/messages/${id.value}/modify") {
+            bearerAuth(accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(if (present) GmailLabelChange(addLabelIds = listOf(label)) else GmailLabelChange(removeLabelIds = listOf(label)))
+        }
+    }
+
     private fun GmailMessage.toMail(userId: UserId, folder: Folder): Mail {
         val headers = payload?.headers.orEmpty().associate { it.name.lowercase() to it.value }
         return Mail(
@@ -101,8 +123,8 @@ class GmailApi(private val http: HttpClient) : MailApi {
             receivedAtEpochMillis = internalDate?.toLongOrNull() ?: 0,
             labels = labelIds,
             threadId = threadId,
-            isRead = "UNREAD" !in labelIds,
-            isStarred = "STARRED" in labelIds,
+            isRead = UNREAD !in labelIds,
+            isStarred = STARRED in labelIds,
             preview = snippet?.decodeHtmlEntities().orEmpty(),
             folder = folder,
         )
@@ -110,6 +132,8 @@ class GmailApi(private val http: HttpClient) : MailApi {
 
     private companion object {
         const val BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
+        const val UNREAD = "UNREAD"
+        const val STARRED = "STARRED"
         val HEADERS = listOf("From", "To", "Cc", "Subject")
 
         /** Concurrent message requests; Gmail rejects too many at once per user. */

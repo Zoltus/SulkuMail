@@ -26,6 +26,13 @@ interface MailApi {
 
     /** The mail's body (text, and HTML when it has one) and its attachments' details. */
     suspend fun fetchContent(accessToken: String, id: MailId): MailContent
+
+    suspend fun setRead(accessToken: String, id: MailId, isRead: Boolean)
+
+    suspend fun setStarred(accessToken: String, id: MailId, isStarred: Boolean)
+
+    /** Moves the mail to the provider's trash; it isn't deleted permanently. */
+    suspend fun moveToTrash(accessToken: String, id: MailId)
 }
 
 /** A mail request failed. [message] is meant for the user. */

@@ -11,6 +11,10 @@ import fi.sulku.sulkumail.data.remote.gmail.GmailApi
 import fi.sulku.sulkumail.data.remote.graph.GraphApi
 import fi.sulku.sulkumail.data.remote.toMailApiException
 import io.ktor.client.plugins.ResponseException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.koin.core.annotation.Provided
 import org.koin.core.annotation.Single
 import kotlin.time.Instant
@@ -27,6 +31,9 @@ class MailSyncRepository(
     private val graph: GraphApi,
     @Provided private val accessTokens: AccessTokens,
 ) {
+    /** Sends one change at a time, so quick clicks reach the server in the order they were made. */
+    private val changes = Mutex()
+
     /**
      * Downloads [folder]'s mail within the account's [User.syncWindow] that isn't cached yet, and
      * removes cached mail that's no longer there (deleted, moved, or outside a shorter window).
@@ -43,6 +50,41 @@ class MailSyncRepository(
     /** Downloads the mail's body and attachment details into the cache. */
     suspend fun downloadContent(user: User, id: MailId) = remote(user) { api, accessToken ->
         mails.saveContent(user.id, id, api.fetchContent(accessToken, id))
+    }
+
+    suspend fun setRead(user: User, id: MailId, isRead: Boolean) =
+        change(user, isRead, saveLocally = { mails.setRead(user.id, id, it) }) { api, accessToken ->
+            api.setRead(accessToken, id, isRead)
+        }
+
+    suspend fun setStarred(user: User, id: MailId, isStarred: Boolean) =
+        change(user, isStarred, saveLocally = { mails.setStarred(user.id, id, it) }) { api, accessToken ->
+            api.setStarred(accessToken, id, isStarred)
+        }
+
+    /** Leaves the cache only once the server has moved it, so a failed delete loses nothing. */
+    suspend fun moveToTrash(user: User, id: MailId) = withContext(NonCancellable) {
+        remote(user) { api, accessToken -> api.moveToTrash(accessToken, id) }
+        mails.removeMail(user.id, id)
+    }
+
+    /**
+     * Shows the new [value] right away and takes it back if the server refuses it. Finishes even
+     * if the screen is closed meanwhile, so the cache and the server don't end up different.
+     */
+    private suspend fun change(
+        user: User,
+        value: Boolean,
+        saveLocally: suspend (Boolean) -> Unit,
+        send: suspend (api: MailApi, accessToken: String) -> Unit,
+    ) = withContext(NonCancellable) {
+        saveLocally(value)
+        try {
+            changes.withLock { remote(user, send) }
+        } catch (e: Exception) {
+            saveLocally(!value)
+            throw e
+        }
     }
 
     /** Runs [call] with the account's API and a fresh access token; HTTP errors become [MailApiException]. */

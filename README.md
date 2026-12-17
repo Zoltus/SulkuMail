@@ -44,7 +44,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [ ] Background fetching
 - [x] Read full mails (HTML)
 - [ ] Download attachments
-- [ ] Mark as read, star and delete
+- [x] Mark as read, star and delete
 - [ ] Send mail
 - [ ] Search
 

@@ -14,7 +14,12 @@ import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
 import io.ktor.http.URLBuilder
+import io.ktor.http.contentType
 import org.koin.core.annotation.Single
 import kotlin.time.Instant
 
@@ -72,6 +77,30 @@ class GraphApi(private val http: HttpClient) : MailApi {
         )
     }
 
+    override suspend fun setRead(accessToken: String, id: MailId, isRead: Boolean) =
+        update(accessToken, id, GraphMessageUpdate(isRead = isRead))
+
+    override suspend fun setStarred(accessToken: String, id: MailId, isStarred: Boolean) =
+        update(accessToken, id, GraphMessageUpdate(flag = GraphFlag(if (isStarred) FLAGGED else "notFlagged")))
+
+    override suspend fun moveToTrash(accessToken: String, id: MailId) {
+        http.post("$BASE/messages/${id.value}/move") {
+            bearerAuth(accessToken)
+            header("Prefer", IMMUTABLE_IDS)
+            contentType(ContentType.Application.Json)
+            setBody(GraphMove(destinationId = Folder.TRASH.graphName))
+        }
+    }
+
+    private suspend fun update(accessToken: String, id: MailId, update: GraphMessageUpdate) {
+        http.patch("$BASE/messages/${id.value}") {
+            bearerAuth(accessToken)
+            header("Prefer", IMMUTABLE_IDS)
+            contentType(ContentType.Application.Json)
+            setBody(update)
+        }
+    }
+
     private fun GraphMessage.toMail(userId: UserId, folder: Folder) = Mail(
         userId = userId,
         id = MailId(id),
@@ -83,7 +112,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
         labels = categories,
         threadId = conversationId,
         isRead = isRead,
-        isStarred = flag?.flagStatus == "flagged",
+        isStarred = flag?.flagStatus == FLAGGED,
         preview = bodyPreview.orEmpty(),
         folder = folder,
     )
@@ -98,6 +127,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
     private companion object {
         const val BASE = "https://graph.microsoft.com/v1.0/me"
         const val PAGE_SIZE = 100
+        const val FLAGGED = "flagged"
         /** IDs that stay the same when a message is moved to another folder. */
         const val IMMUTABLE_IDS = "IdType=\"ImmutableId\""
         const val SELECT = "id,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,flag," +
