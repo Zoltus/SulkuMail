@@ -1,5 +1,8 @@
 package fi.sulku.sulkumail
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -73,6 +76,8 @@ fun NavigationRoot(
                 // ViewModels made inside an entry belong to it and are cleared when it's popped.
                 rememberViewModelStoreNavEntryDecorator(),
             ),
+            transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+            popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
             entryProvider = { key ->
                 when (key) {
                     is Route.Settings -> NavEntry(key) { SettingsScreen() }
