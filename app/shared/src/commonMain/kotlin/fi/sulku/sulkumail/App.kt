@@ -3,14 +3,18 @@ package fi.sulku.sulkumail
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -75,6 +79,8 @@ fun NavigationRoot(
                 rememberSaveableStateHolderNavEntryDecorator(),
                 // ViewModels made inside an entry belong to it and are cleared when it's popped.
                 rememberViewModelStoreNavEntryDecorator(),
+                // A solid background: both screens are drawn for a few frames when switching.
+                remember { NavEntryDecorator { entry -> Surface(Modifier.fillMaxSize()) { entry.Content() } } },
             ),
             transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
             popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
