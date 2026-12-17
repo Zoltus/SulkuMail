@@ -101,6 +101,9 @@ kotlin {
 
             // Icons
             implementation(libs.feather.icons)
+
+            // The system's save dialog, for attachments
+            implementation(libs.filekit.dialogs.compose)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.android)

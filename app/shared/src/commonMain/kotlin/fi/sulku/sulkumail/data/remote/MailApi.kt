@@ -5,7 +5,10 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.ResponseException
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -43,6 +46,9 @@ interface MailApi {
     /** The mail's body (text, and HTML when it has one) and its attachments' details. */
     suspend fun fetchContent(accessToken: String, id: MailId): MailContent
 
+    /** The file itself, for an attachment listed by [fetchContent]. */
+    suspend fun fetchAttachment(accessToken: String, id: MailId, attachmentId: String): ByteArray
+
     suspend fun setRead(accessToken: String, id: MailId, isRead: Boolean)
 
     suspend fun setStarred(accessToken: String, id: MailId, isStarred: Boolean)
@@ -65,6 +71,12 @@ internal fun List<Mail>.receivedSince(since: Instant?): List<Mail> =
 /** Runs [transform] for [limit] items at a time, keeping their order. */
 internal suspend fun <T, R> Iterable<T>.mapParallel(limit: Int, transform: suspend (T) -> R): List<R> =
     chunked(limit).flatMap { chunk -> coroutineScope { chunk.map { async { transform(it) } }.awaitAll() } }
+
+/** A big file may take minutes, as long as data keeps coming; the engine's own limit can be 15 seconds. */
+internal fun HttpRequestBuilder.allowSlowDownload() = timeout {
+    requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+    socketTimeoutMillis = 60_000
+}
 
 /** Null instead of an exception when the server answers [request] with one of [statuses]. */
 internal suspend fun <T> nullOn(vararg statuses: HttpStatusCode, request: suspend () -> T): T? = try {

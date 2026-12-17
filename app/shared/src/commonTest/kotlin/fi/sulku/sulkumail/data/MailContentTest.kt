@@ -78,4 +78,13 @@ class MailContentTest {
 
     // Gmail sends base64url; padding is optional.
     private fun base64(text: String) = Base64.UrlSafe.encode(text.encodeToByteArray()).trimEnd('=')
+
+    @Test
+    fun attachmentNamesAreSafeFileNames() {
+        fun fileName(name: String) = Attachment("id", name, "", 0).fileName
+        assertEquals("Lasku 3.12.pdf", fileName("Lasku 3.12.pdf"))
+        assertEquals("_.._evil.exe", fileName("..\\..\\evil.exe"))
+        assertEquals("report_fdp.exe", fileName("report\u202Efdp.exe"))
+        assertEquals("attachment", fileName(" .. "))
+    }
 }

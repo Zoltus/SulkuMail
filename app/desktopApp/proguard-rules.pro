@@ -27,3 +27,11 @@
 -keep class * implements io.ktor.serialization.kotlinx.KotlinxSerializationExtensionProvider { *; }
 -keep class kotlinx.serialization.** { *; }
 -keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
+
+# FileKit opens the native save dialog through JNA (and D-Bus on Linux), which look classes up by name.
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-keep class org.freedesktop.dbus.** { *; }
+-keep class io.github.vinceglb.filekit.dialogs.platform.** { *; }
+-dontwarn com.sun.jna.**
+-dontwarn org.freedesktop.dbus.**

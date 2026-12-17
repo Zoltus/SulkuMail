@@ -9,6 +9,7 @@ import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.remote.FolderChanges
 import fi.sulku.sulkumail.data.remote.FolderContents
 import fi.sulku.sulkumail.data.remote.MailApi
+import fi.sulku.sulkumail.data.remote.allowSlowDownload
 import fi.sulku.sulkumail.data.remote.htmlToText
 import fi.sulku.sulkumail.data.remote.mapParallel
 import fi.sulku.sulkumail.data.remote.nullOn
@@ -16,6 +17,7 @@ import fi.sulku.sulkumail.data.remote.receivedSince
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.accept
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -121,10 +123,19 @@ class GraphApi(private val http: HttpClient) : MailApi {
             html = html,
             // Inline ones are images shown inside the HTML.
             attachments = message.attachments.filterNot { it.isInline }.map {
-                Attachment(it.id, it.name.orEmpty(), it.contentType ?: "application/octet-stream", it.size)
+                // An attached mail has only its subject as the name, and downloads as a .eml file.
+                val name = if (it.type == "#microsoft.graph.itemAttachment") "${it.name ?: "mail"}.eml" else it.name.orEmpty()
+                Attachment(it.id, name, it.contentType ?: "application/octet-stream", it.size)
             },
         )
     }
+
+    override suspend fun fetchAttachment(accessToken: String, id: MailId, attachmentId: String): ByteArray =
+        http.get("$BASE/messages/${id.value}/attachments/$attachmentId/\$value") {
+            authorize(accessToken)
+            accept(ContentType.Any)
+            allowSlowDownload()
+        }.body()
 
     override suspend fun setRead(accessToken: String, id: MailId, isRead: Boolean) =
         update(accessToken, id, GraphMessageUpdate(isRead = isRead))

@@ -2,6 +2,7 @@ package fi.sulku.sulkumail.data.repositories
 
 import fi.sulku.sulkumail.auth.AccessTokens
 import fi.sulku.sulkumail.auth.MailProvider
+import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.SyncPoint
@@ -65,6 +66,9 @@ class MailSyncRepository(
     suspend fun downloadContent(user: User, id: MailId) = remote(user) { api, accessToken ->
         mails.saveContent(user.id, id, api.fetchContent(accessToken, id))
     }
+
+    suspend fun downloadAttachment(user: User, id: MailId, attachment: Attachment): ByteArray =
+        remote(user) { api, accessToken -> api.fetchAttachment(accessToken, id, attachment.id) }
 
     suspend fun setRead(user: User, id: MailId, isRead: Boolean) =
         change(user, isRead, saveLocally = { mails.setRead(user.id, id, it) }) { api, accessToken ->

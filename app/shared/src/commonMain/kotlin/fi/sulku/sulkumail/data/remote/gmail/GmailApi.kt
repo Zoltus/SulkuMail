@@ -10,6 +10,7 @@ import fi.sulku.sulkumail.data.model.splitAddresses
 import fi.sulku.sulkumail.data.remote.FolderChanges
 import fi.sulku.sulkumail.data.remote.FolderContents
 import fi.sulku.sulkumail.data.remote.MailApi
+import fi.sulku.sulkumail.data.remote.allowSlowDownload
 import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
 import fi.sulku.sulkumail.data.remote.decodeText
 import fi.sulku.sulkumail.data.remote.htmlToText
@@ -128,6 +129,14 @@ class GmailApi(private val http: HttpClient) : MailApi {
             parameter("fields", "id,payload") // not the labels and headers again
         }.body()
         return message.payload?.toContent() ?: MailContent("")
+    }
+
+    override suspend fun fetchAttachment(accessToken: String, id: MailId, attachmentId: String): ByteArray {
+        val file: GmailBody = http.get("$BASE/messages/${id.value}/attachments/$attachmentId") {
+            bearerAuth(accessToken)
+            allowSlowDownload()
+        }.body()
+        return base64Url.decode(file.data.orEmpty())
     }
 
     override suspend fun setRead(accessToken: String, id: MailId, isRead: Boolean) =

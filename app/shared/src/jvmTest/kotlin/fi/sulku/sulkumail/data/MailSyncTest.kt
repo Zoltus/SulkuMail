@@ -5,6 +5,7 @@ import fi.sulku.sulkumail.auth.AccessTokens
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.local.SulkuMailDatabase
 import fi.sulku.sulkumail.data.local.createDatabase
+import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
@@ -232,6 +233,25 @@ class MailSyncTest {
         val inbox = cached(outlookId)
         assertEquals(5001, inbox.size)
         assertFalse("old" in inbox)
+    }
+
+    // Attachments
+
+    @Test
+    fun attachmentsAreDownloaded() = runBlocking {
+        val file = Attachment("att", "a.bin", "application/octet-stream", 3)
+        server.respond = { 200 to """{"size":3,"data":"-_8B"}""" } // base64url, as Gmail sends it
+        val gmail = sync.downloadAttachment(assertNotNull(users.getUser(gmailId)), id, file)
+        assertEquals(listOf<Byte>(-5, -1, 1), gmail.toList())
+
+        server.respond = { 200 to "raw file" }
+        val outlook = sync.downloadAttachment(assertNotNull(users.getUser(outlookId)), id, file)
+        assertEquals("raw file", outlook.decodeToString())
+
+        assertEquals(
+            listOf("/gmail/v1/users/me/messages/m1/attachments/att", "/v1.0/me/messages/m1/attachments/att/\$value"),
+            server.requests.map { it.path },
+        )
     }
 
     // Read, star and delete

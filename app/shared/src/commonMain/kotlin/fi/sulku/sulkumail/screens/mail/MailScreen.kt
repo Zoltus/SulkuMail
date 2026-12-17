@@ -1,5 +1,6 @@
 package fi.sulku.sulkumail.screens.mail
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +36,7 @@ import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Paperclip
 import compose.icons.feathericons.Trash2
 import fi.sulku.sulkumail.MailViewModel
+import fi.sulku.sulkumail.SaveState
 import fi.sulku.sulkumail.SyncState
 import fi.sulku.sulkumail.components.HtmlView
 import fi.sulku.sulkumail.components.StarButton
@@ -46,6 +48,9 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.model.emailOf
 import fi.sulku.sulkumail.navigation.Route
+import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
+import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
@@ -67,6 +72,7 @@ fun MailScreen(
     val summaryState by viewModel.summaryState.collectAsStateWithLifecycle()
     val changeError by viewModel.changeError.collectAsStateWithLifecycle()
     val deleting by viewModel.deleting.collectAsStateWithLifecycle()
+    val attachmentSaves by viewModel.attachmentSaves.collectAsStateWithLifecycle()
 
     // Closes once the mail is gone: deleted here, or found missing on the server by a refresh.
     LaunchedEffect(viewModel) {
@@ -107,6 +113,9 @@ fun MailScreen(
         }
         mail?.let {
             MailContent(it, downloadState, onRetry = viewModel::downloadContent) {
+                it.attachments.forEach { attachment ->
+                    AttachmentRow(attachment, attachmentSaves[attachment.id], onSave = { file -> viewModel.saveAttachment(attachment, file) })
+                }
                 Summary(it, summaryState, onSummarize = viewModel::summarize)
             }
         }
@@ -114,7 +123,7 @@ fun MailScreen(
 }
 
 @Composable
-private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Unit, summary: @Composable () -> Unit) {
+private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Unit, extras: @Composable () -> Unit) {
     // Asked again for each mail; loading them tells the sender the mail was opened.
     var allowRemoteContent by rememberSaveable(mail.id.value) { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
@@ -135,8 +144,7 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
                     )
                 }
             }
-            mail.attachments.forEach { AttachmentRow(it) }
-            summary()
+            extras()
             (downloadState as? SyncState.Error)?.let {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(it.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
@@ -215,15 +223,27 @@ private fun AddressLine(label: String, addresses: List<String>) {
     )
 }
 
+/** Clicking asks where to save the file; [onSave] gets the chosen place. */
 @Composable
-private fun AttachmentRow(attachment: Attachment) {
-    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun AttachmentRow(attachment: Attachment, state: SaveState?, onSave: (PlatformFile) -> Unit) {
+    val saver = rememberFileSaverLauncher(FileKitDialogSettings.createDefault()) { file -> file?.let(onSave) }
+    Row(
+        modifier = Modifier
+            .clickable(enabled = state != SaveState.Saving, onClickLabel = "Save") { saver.launch(attachment.fileName, defaultExtension = null) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Icon(FeatherIcons.Paperclip, contentDescription = null, modifier = Modifier.size(16.dp))
         Text(attachment.name, modifier = Modifier.weight(1f, fill = false).padding(start = 8.dp))
         Text(
-            formatSize(attachment.size),
+            when (state) {
+                null -> formatSize(attachment.size)
+                SaveState.Saving -> "Saving..."
+                SaveState.Saved -> "Saved"
+                is SaveState.Error -> state.message
+            },
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (state is SaveState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp),
         )
     }

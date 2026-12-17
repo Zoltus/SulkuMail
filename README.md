@@ -43,7 +43,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Download only changes after the first fetch
 - [ ] Background fetching
 - [x] Read full mails (HTML)
-- [ ] Download attachments
+- [x] Download attachments
 - [x] Mark as read, star and delete
 - [ ] Send mail
 - [ ] Search

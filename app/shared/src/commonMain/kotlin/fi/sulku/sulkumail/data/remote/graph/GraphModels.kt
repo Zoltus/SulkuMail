@@ -59,6 +59,8 @@ internal class GraphBody(val contentType: String? = null, val content: String? =
 @Serializable
 internal class GraphAttachment(
     val id: String,
+    /** A file, an attached mail or event (item), or a link to a cloud file (reference). */
+    @SerialName("@odata.type") val type: String? = null,
     val name: String? = null,
     val contentType: String? = null,
     val size: Long = 0,

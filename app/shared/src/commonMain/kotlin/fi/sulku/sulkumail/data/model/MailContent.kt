@@ -11,4 +11,13 @@ data class MailContent(
 
 /** An attachment's details; the file itself is downloaded when it's saved. */
 @Serializable
-data class Attachment(val id: String, val name: String, val mimeType: String, val size: Long)
+data class Attachment(val id: String, val name: String, val mimeType: String, val size: Long) {
+    /**
+     * [name] as a safe file name. The sender chooses it, so it could hold a path or invisible
+     * characters that make `report[U+202E]fdp.exe` look like a PDF.
+     */
+    val fileName: String
+        get() = name.replace(unsafeInFileNames, "_").trim(' ', '.').ifEmpty { "attachment" }
+}
+
+private val unsafeInFileNames = Regex("""[\\/:*?"<>|\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]""")
