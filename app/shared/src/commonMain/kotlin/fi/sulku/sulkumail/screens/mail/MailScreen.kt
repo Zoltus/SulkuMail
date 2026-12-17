@@ -1,12 +1,14 @@
 package fi.sulku.sulkumail.screens.mail
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -30,12 +32,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowLeft
+import compose.icons.feathericons.Mail
 import compose.icons.feathericons.Paperclip
+import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.Trash2
+import compose.icons.feathericons.X
 import fi.sulku.sulkumail.MailViewModel
 import fi.sulku.sulkumail.SaveState
 import fi.sulku.sulkumail.SyncState
@@ -82,47 +90,83 @@ fun MailScreen(
         onBack()
     }
 
-    Column(modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.padding(start = 12.dp, top = 16.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) { Icon(FeatherIcons.ArrowLeft, contentDescription = "Back") }
-            Spacer(Modifier.weight(1f))
-            mail?.let {
-                TextButton(onClick = { viewModel.setRead(!it.isRead) }) {
-                    Text(if (it.isRead) "Mark as unread" else "Mark as read")
-                }
-                StarButton(it.isStarred, viewModel::setStarred)
-                if (it.folder != Folder.TRASH) {
-                    IconButton(onClick = viewModel::delete, enabled = !deleting) {
-                        Icon(FeatherIcons.Trash2, contentDescription = "Move to trash")
+    // A saved summary starts closed, so the mail itself gets the space.
+    var showSummary by rememberSaveable { mutableStateOf(false) }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // Wide windows have room for the subject between the buttons; phones show it below them.
+        val subjectInBar = maxWidth >= 600.dp
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.height(44.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) { Icon(FeatherIcons.ArrowLeft, contentDescription = "Back") }
+                if (subjectInBar) Subject(mail, maxLines = 1, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                mail?.let {
+                    if (it.body != null) {
+                        TextButton(
+                            onClick = {
+                                showSummary = !showSummary
+                                if (it.summary == null) {
+                                    showSummary = true
+                                    viewModel.summarize()
+                                }
+                            },
+                            enabled = summaryState != SyncState.Syncing,
+                        ) {
+                            Text(
+                                when {
+                                    summaryState == SyncState.Syncing -> "Summarizing..."
+                                    it.summary == null -> "Summarize"
+                                    showSummary -> "Hide summary"
+                                    else -> "Show summary"
+                                }
+                            )
+                        }
+                    }
+                    IconButton(onClick = { viewModel.setRead(!it.isRead) }) {
+                        Icon(FeatherIcons.Mail, contentDescription = if (it.isRead) "Mark as unread" else "Mark as read")
+                    }
+                    StarButton(it.isStarred, viewModel::setStarred)
+                    if (it.folder != Folder.TRASH) {
+                        IconButton(onClick = viewModel::delete, enabled = !deleting) {
+                            Icon(FeatherIcons.Trash2, contentDescription = "Move to trash")
+                        }
                     }
                 }
             }
-        }
-        Text(
-            mail?.subject?.ifBlank { "(no subject)" }.orEmpty(),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(horizontal = 25.dp, vertical = 8.dp),
-        )
-        // Same height either way, so the content doesn't jump when it ends.
-        if (downloadState == SyncState.Syncing || deleting) LinearProgressIndicator(Modifier.fillMaxWidth())
-        else Spacer(Modifier.height(4.dp))
+            if (!subjectInBar) Subject(mail, maxLines = 2, Modifier.padding(horizontal = 25.dp))
+            mail?.let { MailHeader(it, Modifier.padding(horizontal = 25.dp)) }
+            // Same height either way, so the content doesn't jump when it ends.
+            if (downloadState == SyncState.Syncing || deleting) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else Spacer(Modifier.height(4.dp))
 
-        changeError?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 25.dp, vertical = 4.dp))
-        }
-        mail?.let {
-            MailContent(it, downloadState, onRetry = viewModel::downloadContent) {
-                it.attachments.forEach { attachment ->
-                    AttachmentRow(attachment, attachmentSaves[attachment.id], onSave = { file -> viewModel.saveAttachment(attachment, file) })
+            changeError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 25.dp, vertical = 4.dp))
+            }
+            mail?.let {
+                MailContent(it, downloadState, onRetry = viewModel::downloadContent) {
+                    Column(Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState())) {
+                        it.attachments.forEach { attachment ->
+                            AttachmentRow(attachment, attachmentSaves[attachment.id], onSave = { file -> viewModel.saveAttachment(attachment, file) })
+                        }
+                    }
+                    if (showSummary) Summary(it.summary, summaryState, onSummarize = viewModel::summarize, onClose = { showSummary = false })
                 }
-                Summary(it, summaryState, onSummarize = viewModel::summarize)
             }
         }
     }
 }
+
+@Composable
+private fun Subject(mail: Mail?, maxLines: Int, modifier: Modifier) = Text(
+    mail?.subject?.ifBlank { "(no subject)" }.orEmpty(),
+    style = MaterialTheme.typography.titleMedium,
+    maxLines = maxLines,
+    overflow = TextOverflow.Ellipsis,
+    modifier = modifier,
+)
 
 @Composable
 private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Unit, extras: @Composable () -> Unit) {
@@ -138,21 +182,7 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
     var clickedLink by remember(mail.id) { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 25.dp, vertical = 12.dp)) {
-            SelectionContainer {
-                Column {
-                    Text(displayNameOf(mail.sender), style = MaterialTheme.typography.titleMedium)
-                    Text(emailOf(mail.sender), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
-                    AddressLine("To", mail.recipients)
-                    AddressLine("Cc", mail.cc)
-                    Text(
-                        formatDateTime(mail.receivedAtEpochMillis),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+        Column(Modifier.padding(start = 25.dp, end = 25.dp)) {
             extras()
             (downloadState as? SyncState.Error)?.let {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -161,7 +191,7 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
                 }
             }
             if (hasRemoteContent && !allowRemoteContent) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Images from the internet are hidden.",
                         style = MaterialTheme.typography.bodySmall,
@@ -203,41 +233,65 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
 
 private const val MAX_TEXT_LENGTH = 50_000
 
-/** The AI summary, or the button to make one once the body is downloaded. */
+/** Sender and date, then the recipients on one line; clicking them shows everyone. */
 @Composable
-private fun Summary(mail: Mail, state: SyncState, onSummarize: () -> Unit) {
-    if (mail.body == null) return
-    Column(Modifier.padding(top = 8.dp)) {
-        mail.summary?.let {
-            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
-                SelectionContainer { Text(it, Modifier.padding(12.dp)) }
-            }
-        }
+internal fun MailHeader(mail: Mail, modifier: Modifier = Modifier) {
+    var showAll by remember(mail.id) { mutableStateOf(false) }
+    val email = emailOf(mail.sender)
+    val name = displayNameOf(mail.sender)
+    val small = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            when (state) {
-                SyncState.Syncing -> Text(
-                    "Summarizing...",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 12.dp),
+            SelectionContainer(Modifier.weight(1f)) {
+                Text(
+                    buildAnnotatedString {
+                        append(name)
+                        if (name != email) withStyle(small.toSpanStyle()) { append("  $email") }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
                 )
-                else -> TextButton(onClick = onSummarize) { Text(if (mail.summary == null) "Summarize" else "Summarize again") }
             }
-            (state as? SyncState.Error)?.let {
-                Text(it.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
+            Text(formatDateTime(mail.receivedAtEpochMillis), style = small, modifier = Modifier.padding(start = 8.dp))
+        }
+        val recipients = listOf("To" to mail.recipients, "Cc" to mail.cc).filter { it.second.isNotEmpty() }
+            .joinToString("   ") { (label, addresses) -> "$label: " + addresses.joinToString { displayNameOf(it) } }
+        if (recipients.isNotEmpty()) {
+            Text(
+                recipients,
+                style = small,
+                maxLines = if (showAll) 6 else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable { showAll = !showAll },
+            )
         }
     }
 }
 
+/** The AI summary. A long one scrolls, so it never covers the mail. */
 @Composable
-private fun AddressLine(label: String, addresses: List<String>) {
-    if (addresses.isEmpty()) return
-    Text(
-        "$label: " + addresses.joinToString { displayNameOf(it) },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+internal fun Summary(summary: String?, state: SyncState, onSummarize: () -> Unit, onClose: () -> Unit) {
+    if (state is SyncState.Error) {
+        Text(state.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+    if (summary == null) return
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.padding(vertical = 4.dp).fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 12.dp)) {
+            SelectionContainer(Modifier.weight(1f).heightIn(max = 160.dp).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+                Text(summary, style = MaterialTheme.typography.bodyMedium)
+            }
+            IconButton(onClick = onSummarize, enabled = state != SyncState.Syncing) {
+                Icon(FeatherIcons.RefreshCw, contentDescription = "Summarize again", modifier = Modifier.size(16.dp))
+            }
+            IconButton(onClick = onClose) {
+                Icon(FeatherIcons.X, contentDescription = "Close summary", modifier = Modifier.size(16.dp))
+            }
+        }
+    }
 }
 
 /** Clicking asks where to save the file; [onSave] gets the chosen place. */
