@@ -7,13 +7,17 @@ import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.splitAddresses
+import fi.sulku.sulkumail.data.remote.FolderChanges
+import fi.sulku.sulkumail.data.remote.FolderContents
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
 import fi.sulku.sulkumail.data.remote.decodeText
 import fi.sulku.sulkumail.data.remote.htmlToText
+import fi.sulku.sulkumail.data.remote.mapParallel
+import fi.sulku.sulkumail.data.remote.nullOn
+import fi.sulku.sulkumail.data.remote.receivedSince
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -22,9 +26,6 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import org.koin.core.annotation.Single
 import kotlin.io.encoding.Base64
 import kotlin.time.Instant
@@ -41,15 +42,50 @@ class GmailApi(private val http: HttpClient) : MailApi {
         since: Instant?,
         cachedIds: Set<MailId>,
         save: suspend (List<Mail>) -> Unit,
-    ): Set<MailId> {
+    ): FolderContents {
+        // Read first, so changes made during the download are included in the next fetchChanges.
+        val profile: GmailProfile = http.get("$BASE/profile") { bearerAuth(accessToken) }.body()
         val serverIds = listIds(accessToken, folder, since)
-        (serverIds - cachedIds).chunked(PARALLEL).forEach { chunk ->
-            val mails = coroutineScope {
-                chunk.map { id -> async { getHeaders(accessToken, id)?.toMail(userId, folder) } }.awaitAll()
-            }
-            save(mails.filterNotNull())
+        (serverIds - cachedIds).chunked(PARALLEL).forEach { ids ->
+            save(getHeaders(accessToken, ids).map { it.toMail(userId, folder) })
         }
-        return serverIds
+        return FolderContents(serverIds, profile.historyId)
+    }
+
+    /**
+     * Gmail's history covers the whole mailbox and only tells which mails changed, so each one's
+     * current labels are read to see whether it's in [folder].
+     */
+    override suspend fun fetchChanges(
+        accessToken: String,
+        userId: UserId,
+        folder: Folder,
+        since: Instant?,
+        cursor: String,
+    ): FolderChanges? {
+        val changedIds = linkedSetOf<MailId>()
+        var pageToken: String? = null
+        var historyId: String
+        do {
+            // Not found: history is kept for about a week.
+            val page: GmailHistoryPage = nullOn(HttpStatusCode.NotFound) {
+                http.get("$BASE/history") {
+                    bearerAuth(accessToken)
+                    parameter("startHistoryId", cursor)
+                    parameter("maxResults", 500)
+                    pageToken?.let { parameter("pageToken", it) }
+                }.body()
+            } ?: return null
+            page.history.flatMap { it.changes }.mapTo(changedIds) { MailId(it.message.id) }
+            historyId = page.historyId
+            pageToken = page.nextPageToken
+        } while (pageToken != null)
+
+        val mails = getHeaders(accessToken, changedIds)
+            .filter { it.isIn(folder) }
+            .map { it.toMail(userId, folder) }
+            .receivedSince(since)
+        return FolderChanges(changedIds, mails, cursor = historyId)
     }
 
     /** IDs of [folder]'s mail received since [since], newest first. */
@@ -72,15 +108,16 @@ class GmailApi(private val http: HttpClient) : MailApi {
         return ids
     }
 
+    private suspend fun getHeaders(accessToken: String, ids: Collection<MailId>): List<GmailMessage> =
+        ids.mapParallel(PARALLEL) { getHeaders(accessToken, it) }.filterNotNull()
+
     /** Labels, snippet and the headers the list shows; null if the message was deleted meanwhile. */
-    private suspend fun getHeaders(accessToken: String, id: MailId): GmailMessage? = try {
+    private suspend fun getHeaders(accessToken: String, id: MailId): GmailMessage? = nullOn(HttpStatusCode.NotFound) {
         http.get("$BASE/messages/${id.value}") {
             bearerAuth(accessToken)
             parameter("format", "metadata")
             HEADERS.forEach { parameter("metadataHeaders", it) }
         }.body()
-    } catch (e: ClientRequestException) {
-        if (e.response.status == HttpStatusCode.NotFound) null else throw e
     }
 
     /** The whole MIME tree in one request; attachment data stays on the server. */
@@ -109,6 +146,12 @@ class GmailApi(private val http: HttpClient) : MailApi {
             contentType(ContentType.Application.Json)
             setBody(if (present) GmailLabelChange(addLabelIds = listOf(label)) else GmailLabelChange(removeLabelIds = listOf(label)))
         }
+    }
+
+    /** The same mail Gmail lists for [folder]: e.g. a trashed mail keeps its SENT label but isn't in sent mail. */
+    private fun GmailMessage.isIn(folder: Folder): Boolean {
+        val hidden = setOf(Folder.SPAM.gmailLabel, Folder.TRASH.gmailLabel) - folder.gmailLabel
+        return folder.gmailLabel in labelIds && labelIds.none { it in hidden }
     }
 
     private fun GmailMessage.toMail(userId: UserId, folder: Folder): Mail {

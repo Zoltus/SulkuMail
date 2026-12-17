@@ -6,10 +6,16 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
+import fi.sulku.sulkumail.data.remote.FolderChanges
+import fi.sulku.sulkumail.data.remote.FolderContents
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.htmlToText
+import fi.sulku.sulkumail.data.remote.mapParallel
+import fi.sulku.sulkumail.data.remote.nullOn
+import fi.sulku.sulkumail.data.remote.receivedSince
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -18,6 +24,7 @@ import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLBuilder
 import io.ktor.http.contentType
 import org.koin.core.annotation.Single
@@ -27,7 +34,7 @@ import kotlin.time.Instant
 @Single
 class GraphApi(private val http: HttpClient) : MailApi {
 
-    /** Pages through the folder (headers and preview come with the list), saving uncached mail per page. */
+    /** Pages through the folder; headers and preview come with the list, so nothing is skipped. */
     override suspend fun fetchFolder(
         accessToken: String,
         userId: UserId,
@@ -35,33 +42,75 @@ class GraphApi(private val http: HttpClient) : MailApi {
         since: Instant?,
         cachedIds: Set<MailId>,
         save: suspend (List<Mail>) -> Unit,
-    ): Set<MailId> {
+    ): FolderContents {
         val serverIds = linkedSetOf<MailId>()
-        var next: String? = URLBuilder("$BASE/mailFolders/${folder.graphName}/messages").apply {
+        suspend fun download(filterSince: Instant?) = followDelta(accessToken, deltaUrl(folder, filterSince)) { page ->
+            val mails = page.filter { it.isComplete }.map { it.toMail(userId, folder) }.receivedSince(since)
+            mails.mapTo(serverIds) { it.id }
+            // Deleted or moved while the folder is being read; the next fetchChanges won't repeat it.
+            page.filter { it.removed != null }.forEach { serverIds -= MailId(it.id) }
+            save(mails)
+        }
+        var cursor = download(since)
+        // Graph's date filter stops at 5,000 mails. Then the whole folder is read and filtered here.
+        if (since != null && serverIds.size >= FILTER_LIMIT) cursor = download(null)
+        return FolderContents(serverIds, cursor)
+    }
+
+    override suspend fun fetchChanges(
+        accessToken: String,
+        userId: UserId,
+        folder: Folder,
+        since: Instant?,
+        cursor: String,
+    ): FolderChanges? {
+        val changed = linkedMapOf<MailId, GraphMessage>()
+        // Graph documents only "40X" for a forgotten delta link; 401, 403 and 429 mean other things.
+        val newCursor = nullOn(HttpStatusCode.BadRequest, HttpStatusCode.NotFound, HttpStatusCode.Gone) {
+            followDelta(accessToken, cursor) { page -> page.associateByTo(changed) { MailId(it.id) } }
+        } ?: return null
+        val mails = changed.values.filter { it.removed == null }
+            // A read/unread change comes with nothing else, so the rest is read separately.
+            .mapParallel(PARALLEL) { if (it.isComplete) it else getMessage(accessToken, it.id) }
+            .filterNotNull()
+            .map { it.toMail(userId, folder) }
+            .receivedSince(since)
+        return FolderChanges(changed.keys, mails, newCursor)
+    }
+
+    private fun deltaUrl(folder: Folder, since: Instant?) =
+        URLBuilder("$BASE/mailFolders/${folder.graphName}/messages/delta").apply {
             parameters.append("\$select", SELECT)
             // Whole seconds: Graph's date literal doesn't take Kotlin's nanosecond precision.
             since?.let { parameters.append("\$filter", "receivedDateTime ge ${Instant.fromEpochSeconds(it.epochSeconds)}") }
             parameters.append("\$orderby", "receivedDateTime desc")
-            parameters.append("\$top", PAGE_SIZE.toString())
         }.buildString()
-        while (next != null) {
+
+    /** Reads every page from [url] on. Returns the link that continues from here with later changes. */
+    private suspend fun followDelta(accessToken: String, url: String, onPage: suspend (List<GraphMessage>) -> Unit): String {
+        var next = url
+        while (true) {
             val page: GraphMessagePage = http.get(next) {
                 bearerAuth(accessToken)
-                header("Prefer", IMMUTABLE_IDS)
+                header("Prefer", "$IMMUTABLE_IDS, odata.maxpagesize=$PAGE_SIZE")
             }.body()
-            val mails = page.value.map { it.toMail(userId, folder) }
-            mails.mapTo(serverIds) { it.id }
-            save(mails.filter { it.id !in cachedIds })
-            next = page.nextLink
+            onPage(page.value)
+            next = page.nextLink ?: return page.deltaLink ?: error("Outlook sent an incomplete answer. Try again.")
         }
-        return serverIds
+    }
+
+    /** Null if the message was deleted meanwhile. */
+    private suspend fun getMessage(accessToken: String, id: String): GraphMessage? = nullOn(HttpStatusCode.NotFound) {
+        http.get("$BASE/messages/$id") {
+            authorize(accessToken)
+            parameter("\$select", SELECT)
+        }.body()
     }
 
     /** Graph sends one body, HTML for nearly all mail, with the attachments' details expanded. */
     override suspend fun fetchContent(accessToken: String, id: MailId): MailContent {
         val message: GraphMessageContent = http.get("$BASE/messages/${id.value}") {
-            bearerAuth(accessToken)
-            header("Prefer", IMMUTABLE_IDS)
+            authorize(accessToken)
             parameter("\$select", "body")
             parameter("\$expand", "attachments(\$select=id,name,contentType,size,isInline)")
         }.body()
@@ -85,8 +134,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
 
     override suspend fun moveToTrash(accessToken: String, id: MailId) {
         http.post("$BASE/messages/${id.value}/move") {
-            bearerAuth(accessToken)
-            header("Prefer", IMMUTABLE_IDS)
+            authorize(accessToken)
             contentType(ContentType.Application.Json)
             setBody(GraphMove(destinationId = Folder.TRASH.graphName))
         }
@@ -94,11 +142,15 @@ class GraphApi(private val http: HttpClient) : MailApi {
 
     private suspend fun update(accessToken: String, id: MailId, update: GraphMessageUpdate) {
         http.patch("$BASE/messages/${id.value}") {
-            bearerAuth(accessToken)
-            header("Prefer", IMMUTABLE_IDS)
+            authorize(accessToken)
             contentType(ContentType.Application.Json)
             setBody(update)
         }
+    }
+
+    private fun HttpRequestBuilder.authorize(accessToken: String) {
+        bearerAuth(accessToken)
+        header("Prefer", IMMUTABLE_IDS)
     }
 
     private fun GraphMessage.toMail(userId: UserId, folder: Folder) = Mail(
@@ -127,6 +179,10 @@ class GraphApi(private val http: HttpClient) : MailApi {
     private companion object {
         const val BASE = "https://graph.microsoft.com/v1.0/me"
         const val PAGE_SIZE = 100
+        const val FILTER_LIMIT = 5000
+
+        /** Concurrent requests; Graph allows four per mailbox. */
+        const val PARALLEL = 4
         const val FLAGGED = "flagged"
         /** IDs that stay the same when a message is moved to another folder. */
         const val IMMUTABLE_IDS = "IdType=\"ImmutableId\""

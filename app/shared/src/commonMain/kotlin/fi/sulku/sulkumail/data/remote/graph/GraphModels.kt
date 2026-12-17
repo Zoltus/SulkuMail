@@ -5,10 +5,12 @@ import kotlinx.serialization.Serializable
 
 // JSON shapes of the Microsoft Graph mail responses, only the fields the app reads.
 
+/** The last page has the [deltaLink] instead of a [nextLink]. */
 @Serializable
 internal class GraphMessagePage(
     val value: List<GraphMessage> = emptyList(),
     @SerialName("@odata.nextLink") val nextLink: String? = null,
+    @SerialName("@odata.deltaLink") val deltaLink: String? = null,
 )
 
 @Serializable
@@ -25,7 +27,15 @@ internal class GraphMessage(
     val conversationId: String? = null,
     val bodyPreview: String? = null,
     val categories: List<String> = emptyList(),
-)
+    /** Set when the message was deleted or moved out of the folder. */
+    @SerialName("@removed") val removed: GraphRemoved? = null,
+) {
+    /** False for removed messages and for read/unread changes, which don't have the other fields. */
+    val isComplete get() = receivedDateTime != null
+}
+
+@Serializable
+internal class GraphRemoved(val reason: String? = null)
 
 @Serializable
 internal class GraphRecipient(val emailAddress: GraphEmailAddress)

@@ -40,7 +40,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Fetch Gmail mail
 - [x] Fetch Outlook mail
 - [x] Per-account setting for how much history to fetch
-- [ ] Download only changes after the first fetch
+- [x] Download only changes after the first fetch
 - [ ] Background fetching
 - [x] Read full mails (HTML)
 - [ ] Download attachments

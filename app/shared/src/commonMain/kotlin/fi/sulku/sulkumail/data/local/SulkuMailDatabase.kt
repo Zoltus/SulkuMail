@@ -6,18 +6,16 @@ import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
-import androidx.room.migration.Migration
-import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.execSQL
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.User
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.serialization.json.Json
 
-@Database(entities = [User::class, Mail::class], version = 4, exportSchema = true)
+@Database(entities = [User::class, Mail::class, SyncPoint::class], version = 5, exportSchema = false)
 @TypeConverters(Converters::class)
 @ConstructedBy(SulkuMailDatabaseConstructor::class)
 abstract class SulkuMailDatabase : RoomDatabase() {
@@ -48,14 +46,6 @@ class Converters {
 fun createDatabase(builder: RoomDatabase.Builder<SulkuMailDatabase>): SulkuMailDatabase = builder
     .setDriver(BundledSQLiteDriver())
     .setQueryCoroutineContext(Dispatchers.IO)
-    .addMigrations(AddSummary)
-    // Older versions than these migrations cover are wiped.
+    // No migrations while the app is in development: a new version starts empty, accounts included.
     .fallbackToDestructiveMigration(dropAllTables = true)
     .build()
-
-/** 3 to 4: [Mail.summary]. */
-private object AddSummary : Migration(3, 4) {
-    override fun migrate(connection: SQLiteConnection) {
-        connection.execSQL("ALTER TABLE mails ADD COLUMN summary TEXT")
-    }
-}

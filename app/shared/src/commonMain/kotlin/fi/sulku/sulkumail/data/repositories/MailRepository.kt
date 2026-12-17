@@ -5,6 +5,7 @@ import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.UserId
 import kotlinx.coroutines.flow.Flow
 import org.koin.core.annotation.Single
@@ -29,18 +30,22 @@ interface MailRepository {
 
     suspend fun saveSummary(userId: UserId, id: MailId, summary: String)
 
-    /** Atomically inserts or updates a batch for an existing account. */
+    /** Atomically inserts or updates a batch for an existing account, keeping bodies already downloaded. */
     suspend fun saveMails(userId: UserId, mails: List<Mail>)
 
     suspend fun setRead(userId: UserId, id: MailId, isRead: Boolean)
 
     suspend fun setStarred(userId: UserId, id: MailId, isStarred: Boolean)
 
+    /** Removes the mail from every folder. */
     suspend fun removeMail(userId: UserId, id: MailId)
 
-    suspend fun removeMails(userId: UserId, ids: Collection<MailId>)
+    suspend fun removeMails(userId: UserId, folder: Folder, ids: Collection<MailId>)
 
-    suspend fun clearMail(userId: UserId)
+    /** Null until [folder] has been fully downloaded once. */
+    suspend fun getSyncPoint(userId: UserId, folder: Folder): SyncPoint?
+
+    suspend fun saveSyncPoint(point: SyncPoint)
 }
 
 @Single // todo
@@ -64,7 +69,7 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
         require(mails.all { it.userId == userId && it.id.value.isNotBlank() }) {
             "Every message must have an ID and belong to the specified account"
         }
-        if (mails.isNotEmpty()) mailDao.upsert(mails)
+        if (mails.isNotEmpty()) mailDao.upsertKeepingContent(mails)
     }
     override suspend fun saveSummary(userId: UserId, id: MailId, summary: String) =
         mailDao.setSummary(userId, id, summary)
@@ -77,9 +82,11 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
 
     override suspend fun removeMail(userId: UserId, id: MailId) = mailDao.delete(userId, id)
 
-    override suspend fun removeMails(userId: UserId, ids: Collection<MailId>) {
-        if (ids.isNotEmpty()) mailDao.deleteAll(userId, ids.toList())
+    override suspend fun removeMails(userId: UserId, folder: Folder, ids: Collection<MailId>) {
+        if (ids.isNotEmpty()) mailDao.deleteAll(userId, folder, ids.toList())
     }
 
-    override suspend fun clearMail(userId: UserId) = mailDao.deleteForUser(userId)
+    override suspend fun getSyncPoint(userId: UserId, folder: Folder): SyncPoint? = mailDao.getSyncPoint(userId, folder)
+
+    override suspend fun saveSyncPoint(point: SyncPoint) = mailDao.upsertSyncPoint(point)
 }

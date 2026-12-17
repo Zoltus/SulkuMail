@@ -1,0 +1,296 @@
+package fi.sulku.sulkumail.data
+
+import androidx.room.Room
+import fi.sulku.sulkumail.auth.AccessTokens
+import fi.sulku.sulkumail.auth.MailProvider
+import fi.sulku.sulkumail.data.local.SulkuMailDatabase
+import fi.sulku.sulkumail.data.local.createDatabase
+import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.MailContent
+import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.SyncWindow
+import fi.sulku.sulkumail.data.model.User
+import fi.sulku.sulkumail.data.model.UserId
+import fi.sulku.sulkumail.data.remote.MailApiException
+import fi.sulku.sulkumail.data.remote.gmail.GmailApi
+import fi.sulku.sulkumail.data.remote.graph.GraphApi
+import fi.sulku.sulkumail.data.repositories.MailSyncRepository
+import fi.sulku.sulkumail.data.repositories.RoomMailRepository
+import fi.sulku.sulkumail.data.repositories.RoomUserRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Syncing and changing mail, from the HTTP requests to the local cache. */
+class MailSyncTest {
+    private val server = FakeMailServer()
+    private val tokens = object : AccessTokens {
+        override suspend fun get(user: User) = "token"
+        override suspend fun forget(user: User) = Unit
+    }
+    private val database = createDatabase(Room.inMemoryDatabaseBuilder<SulkuMailDatabase>())
+    private val users = RoomUserRepository(database.userDao())
+    private val mails = RoomMailRepository(database.mailDao())
+    private val sync = MailSyncRepository(mails, GmailApi(server.http), GraphApi(server.http), tokens)
+
+    private val gmailId = UserId("GOOGLE:alice")
+    private val outlookId = UserId("OUTLOOK:bob")
+
+    @BeforeTest
+    fun setUp() = runBlocking {
+        users.createUser(User(gmailId, MailProvider.GOOGLE, "alice@example.com", "Alice"))
+        users.createUser(User(outlookId, MailProvider.OUTLOOK, "bob@example.com", "Bob"))
+    }
+
+    @AfterTest
+    fun tearDown() {
+        server.close()
+        database.close()
+    }
+
+    // Syncing Gmail. [labels] is the mailbox: each mail's current labels.
+
+    private val labels = sortedMapOf<String, Set<String>>()
+    private var history = """{"historyId":"200"}"""
+    private var historyStatus = 200
+
+    private fun gmailMailbox(request: FakeRequest): Pair<Int, String> {
+        val path = request.path.substringAfter("/users/me/")
+        return when {
+            path == "profile" -> 200 to """{"historyId":"100"}"""
+            path == "history" -> historyStatus to history
+            path == "messages" -> {
+                val label = Regex("labelIds=(\\w+)").find(request.query)!!.groupValues[1]
+                200 to """{"messages":[${labels.filterValues { label in it }.keys.joinToString { """{"id":"$it"}""" }}]}"""
+            }
+            else -> {
+                val id = path.substringAfter("messages/")
+                val mailLabels = labels[id] ?: return 404 to "{}"
+                200 to """{"id":"$id","internalDate":"${System.currentTimeMillis()}","labelIds":[${mailLabels.joinToString { "\"$it\"" }}]}"""
+            }
+        }
+    }
+
+    private suspend fun sync(id: UserId, folder: Folder = Folder.INBOX) = sync.sync(assertNotNull(users.getUser(id)), folder)
+
+    private suspend fun cached(id: UserId, folder: Folder = Folder.INBOX) = mails.observeMails(id, folder).first().associateBy { it.id.value }
+
+    /** The mails whose headers were downloaded since the last call. */
+    private fun downloaded() = server.requests.map { it.path }.filter { "/messages/" in it }.map { it.substringAfterLast("/") }.sorted()
+        .also { server.requests.clear() }
+
+    @Test
+    fun gmailDownloadsOnlyChangesAfterTheFirstSync() = runBlocking {
+        server.respond = ::gmailMailbox
+        labels += mapOf("a" to setOf("INBOX", "UNREAD"), "b" to setOf("INBOX"), "c" to setOf("INBOX"), "d" to setOf("INBOX"))
+        sync(gmailId)
+        assertEquals(listOf("a", "b", "c", "d"), downloaded())
+        mails.saveContent(gmailId, MailId("a"), MailContent("body of a"))
+
+        // Read elsewhere, archived, deleted, trashed, new in the inbox, and new in another folder.
+        labels += mapOf("a" to setOf("INBOX", "STARRED"), "b" to setOf(), "d" to setOf("TRASH"), "e" to setOf("INBOX"), "f" to setOf("SENT"))
+        labels -= "c"
+        history = """{"historyId":"200","history":[
+            {"id":"1","labelsRemoved":[{"message":{"id":"a"}},{"message":{"id":"b"}}],"labelsAdded":[{"message":{"id":"a"}},{"message":{"id":"d"}}]},
+            {"id":"2","messagesDeleted":[{"message":{"id":"c"}}],"messagesAdded":[{"message":{"id":"e"}},{"message":{"id":"f"}}]}]}"""
+        sync(gmailId)
+
+        assertTrue("startHistoryId=100" in server.requests.first().query)
+        assertEquals(listOf("a", "b", "c", "d", "e", "f"), downloaded())
+        val inbox = cached(gmailId)
+        assertEquals(setOf("a", "e"), inbox.keys)
+        assertEquals(listOf(true, true, "body of a"), inbox.getValue("a").let { listOf(it.isRead, it.isStarred, it.body) })
+
+        history = """{"historyId":"200"}"""
+        sync(gmailId)
+        assertEquals("startHistoryId=200&maxResults=500", server.requests.single().query)
+    }
+
+    @Test
+    fun forgottenGmailHistoryDownloadsTheFolderAgain() = runBlocking {
+        server.respond = ::gmailMailbox
+        labels += mapOf("a" to setOf("INBOX", "UNREAD"), "b" to setOf("INBOX"))
+        sync(gmailId)
+        downloaded()
+
+        labels += mapOf("a" to setOf("INBOX"))
+        labels -= "b"
+        historyStatus = 404
+        sync(gmailId)
+
+        assertEquals(listOf("a"), downloaded())
+        assertEquals(mapOf("a" to true), cached(gmailId).mapValues { it.value.isRead })
+    }
+
+    @Test
+    fun changedHistorySettingDownloadsOnlyWhatIsMissing() = runBlocking {
+        server.respond = ::gmailMailbox
+        labels += mapOf("a" to setOf("INBOX"))
+        sync(gmailId)
+        downloaded()
+
+        labels += mapOf("older" to setOf("INBOX")) // Listed only with the longer window.
+        users.setSyncWindow(gmailId, SyncWindow.ALL)
+        sync(gmailId)
+        assertEquals(listOf("older"), downloaded())
+        assertEquals(setOf("a", "older"), cached(gmailId).keys)
+
+        sync(gmailId)
+        assertEquals(listOf("/gmail/v1/users/me/history"), server.requests.map { it.path })
+    }
+
+    @Test
+    fun mailSentToYourselfStaysInBothFolders() = runBlocking {
+        server.respond = ::gmailMailbox
+        labels += mapOf("self" to setOf("INBOX", "SENT"))
+        sync(gmailId, Folder.INBOX)
+        sync(gmailId, Folder.SENT)
+        assertEquals(setOf("self"), cached(gmailId, Folder.INBOX).keys)
+        assertEquals(setOf("self"), cached(gmailId, Folder.SENT).keys)
+
+        // Archiving takes it out of the inbox only.
+        labels += mapOf("self" to setOf("SENT"))
+        history = """{"historyId":"200","history":[{"id":"1","labelsRemoved":[{"message":{"id":"self"}}]}]}"""
+        sync(gmailId, Folder.INBOX)
+        assertTrue(cached(gmailId, Folder.INBOX).isEmpty())
+        assertEquals(setOf("self"), cached(gmailId, Folder.SENT).keys)
+    }
+
+    // Syncing Outlook
+
+    private fun graphMail(id: String, isRead: Boolean = false, received: String = "2099-01-01T00:00:00Z") =
+        """{"id":"$id","subject":"$id","receivedDateTime":"$received","isRead":$isRead}"""
+
+    private fun delta(token: Int, vararg messages: String) =
+        200 to """{"value":[${messages.joinToString()}],"@odata.deltaLink":"https://graph.microsoft.com/v1.0/me/delta?token=$token"}"""
+
+    @Test
+    fun graphFollowsPagesAndThenOnlyTheDeltaLink() = runBlocking {
+        server.respond = {
+            when {
+                "token=next" in it.query -> delta(1, graphMail("c"))
+                it.path.endsWith("/inbox/messages/delta") ->
+                    200 to """{"value":[${graphMail("a")},${graphMail("b")}],"@odata.nextLink":"https://graph.microsoft.com/v1.0/me/delta?token=next"}"""
+                // Read elsewhere (only the changed field is sent), deleted, new, and read but older than the window.
+                "token=1" in it.query ->
+                    delta(2, """{"id":"a","isRead":true}""", """{"id":"b","@removed":{"reason":"deleted"}}""", graphMail("d"), """{"id":"old","isRead":true}""")
+                it.path.endsWith("/messages/a") -> 200 to graphMail("a", isRead = true)
+                it.path.endsWith("/messages/old") -> 200 to graphMail("old", isRead = true, received = "2001-01-01T00:00:00Z")
+                else -> delta(3)
+            }
+        }
+        sync(outlookId)
+        assertEquals(setOf("a", "b", "c"), cached(outlookId).keys)
+        assertTrue("\$filter=receivedDateTime ge " in server.requests.first().query)
+
+        sync(outlookId)
+        assertEquals(mapOf("a" to true, "c" to false, "d" to false), cached(outlookId).mapValues { it.value.isRead }.toSortedMap())
+
+        server.requests.clear()
+        sync(outlookId)
+        assertEquals("token=2", server.requests.single().query)
+    }
+
+    @Test
+    fun mailDeletedDuringTheFirstGraphFetchIsRemoved() = runBlocking {
+        server.respond = {
+            if ("token=next" in it.query) delta(1, """{"id":"a","@removed":{"reason":"deleted"}}""")
+            else 200 to """{"value":[${graphMail("a")},${graphMail("b")}],"@odata.nextLink":"https://graph.microsoft.com/v1.0/me/delta?token=next"}"""
+        }
+        sync(outlookId)
+        assertEquals(setOf("b"), cached(outlookId).keys)
+    }
+
+    @Test
+    fun forgottenDeltaLinkDownloadsTheFolderAgain() = runBlocking {
+        server.respond = { delta(1, graphMail("a"), graphMail("b")) }
+        sync(outlookId)
+
+        server.respond = {
+            if ("token=1" in it.query) 410 to """{"error":{"code":"syncStateNotFound"}}""" else delta(2, graphMail("a", isRead = true))
+        }
+        sync(outlookId)
+        assertEquals(mapOf("a" to true), cached(outlookId).mapValues { it.value.isRead })
+    }
+
+    @Test
+    fun graphReadsTheWholeFolderWhenItsDateFilterIsCutShort() = runBlocking {
+        server.respond = {
+            if ("\$filter" in it.query) delta(1, *Array(5000) { i -> graphMail("m$i") })
+            else delta(2, *Array(5001) { i -> graphMail("m$i") }, graphMail("old", received = "2001-01-01T00:00:00Z"))
+        }
+        sync(outlookId)
+        val inbox = cached(outlookId)
+        assertEquals(5001, inbox.size)
+        assertFalse("old" in inbox)
+    }
+
+    // Read, star and delete
+
+    private val id = MailId("m1")
+
+    private suspend fun cacheMail(userId: UserId): User {
+        mails.saveMails(userId, listOf(Mail(userId = userId, id = id, sender = "", recipients = emptyList(), subject = "", receivedAtEpochMillis = 0)))
+        return assertNotNull(users.getUser(userId))
+    }
+
+    @Test
+    fun gmailChangesLabelsAndTrashes() = runBlocking {
+        val user = cacheMail(gmailId)
+        sync.setRead(user, id, true)
+        sync.setStarred(user, id, true)
+        assertEquals(listOf(true, true), mails.getMail(gmailId, id)?.let { listOf(it.isRead, it.isStarred) })
+        sync.moveToTrash(user, id)
+        assertNull(mails.getMail(gmailId, id))
+
+        val message = "POST /gmail/v1/users/me/messages/m1"
+        assertEquals(
+            listOf(
+                """$message/modify {"removeLabelIds":["UNREAD"]}""",
+                """$message/modify {"addLabelIds":["STARRED"]}""",
+                "$message/trash ",
+            ),
+            server.requests.map { "${it.method} ${it.path} ${it.body}" },
+        )
+        assertEquals("0", server.requests.last().contentLength) // Google refuses a POST without a length.
+    }
+
+    @Test
+    fun graphPatchesOnlyWhatChangedAndMovesToDeletedItems() = runBlocking {
+        val user = cacheMail(outlookId)
+        sync.setRead(user, id, true)
+        sync.setStarred(user, id, true)
+        sync.moveToTrash(user, id)
+        assertNull(mails.getMail(outlookId, id))
+
+        assertEquals(
+            listOf(
+                """PATCH /v1.0/me/messages/m1 {"isRead":true}""",
+                """PATCH /v1.0/me/messages/m1 {"flag":{"flagStatus":"flagged"}}""",
+                """POST /v1.0/me/messages/m1/move {"destinationId":"deleteditems"}""",
+            ),
+            server.requests.map { "${it.method} ${it.path} ${it.body}" },
+        )
+    }
+
+    @Test
+    fun refusedChangesAreUndone() = runBlocking {
+        val user = cacheMail(gmailId)
+        server.respond = { 403 to "" }
+        assertFailsWith<MailApiException> { sync.setRead(user, id, true) }
+        assertFailsWith<MailApiException> { sync.setStarred(user, id, true) }
+        assertFailsWith<MailApiException> { sync.moveToTrash(user, id) }
+
+        val mail = assertNotNull(mails.getMail(gmailId, id))
+        assertEquals(listOf(false, false), listOf(mail.isRead, mail.isStarred))
+    }
+}

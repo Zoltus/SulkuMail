@@ -108,9 +108,6 @@ class RoomRepositoriesTest {
         mails.removeMail(alice.id, MailId("message-1"))
         assertNull(mails.getMail(alice.id, MailId("message-1")))
         assertEquals(message(bob.id), mails.getMail(bob.id, MailId("message-1")))
-        mails.saveMails(alice.id, listOf(message(alice.id)))
-        mails.clearMail(alice.id)
-        assertTrue(mails.observeMails(alice.id).first().isEmpty())
         assertEquals(1, mails.observeMails(bob.id).first().size)
     }
 

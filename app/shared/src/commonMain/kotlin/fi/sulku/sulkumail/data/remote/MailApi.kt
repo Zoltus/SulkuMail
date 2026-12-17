@@ -6,14 +6,18 @@ import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
 import io.ktor.client.plugins.ResponseException
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlin.time.Instant
 
 /** A provider's mail API: [gmail.GmailApi] or [graph.GraphApi]. */
 interface MailApi {
     /**
-     * Downloads [folder]'s mail received since [since] (null: all of it) that isn't in [cachedIds],
-     * headers and preview only, handing it to [save] in batches as it arrives so a long first
-     * fetch fills the list gradually. Returns the IDs of all mail in that range on the server.
+     * Downloads [folder]'s mail received since [since] (null: all of it), headers and preview only,
+     * handing it to [save] in batches as it arrives so a long first fetch fills the list gradually.
+     * Mail in [cachedIds] is skipped where that saves requests.
      */
     suspend fun fetchFolder(
         accessToken: String,
@@ -22,7 +26,19 @@ interface MailApi {
         since: Instant?,
         cachedIds: Set<MailId>,
         save: suspend (List<Mail>) -> Unit,
-    ): Set<MailId>
+    ): FolderContents
+
+    /**
+     * What changed in [folder] after [cursor], from an earlier [fetchFolder] or [fetchChanges].
+     * Null when the provider no longer remembers that far back; [fetchFolder] is needed again.
+     */
+    suspend fun fetchChanges(
+        accessToken: String,
+        userId: UserId,
+        folder: Folder,
+        since: Instant?,
+        cursor: String,
+    ): FolderChanges?
 
     /** The mail's body (text, and HTML when it has one) and its attachments' details. */
     suspend fun fetchContent(accessToken: String, id: MailId): MailContent
@@ -33,6 +49,28 @@ interface MailApi {
 
     /** Moves the mail to the provider's trash; it isn't deleted permanently. */
     suspend fun moveToTrash(accessToken: String, id: MailId)
+}
+
+/** The IDs of all the folder's mail in the requested range, and where [MailApi.fetchChanges] continues. */
+class FolderContents(val ids: Set<MailId>, val cursor: String)
+
+/** Everything that changed: [mails] are in the folder now, the other [changedIds] aren't. */
+class FolderChanges(changedIds: Set<MailId>, val mails: List<Mail>, val cursor: String) {
+    val removedIds: Set<MailId> = changedIds - mails.map { it.id }.toSet()
+}
+
+internal fun List<Mail>.receivedSince(since: Instant?): List<Mail> =
+    if (since == null) this else filter { it.receivedAtEpochMillis >= since.toEpochMilliseconds() }
+
+/** Runs [transform] for [limit] items at a time, keeping their order. */
+internal suspend fun <T, R> Iterable<T>.mapParallel(limit: Int, transform: suspend (T) -> R): List<R> =
+    chunked(limit).flatMap { chunk -> coroutineScope { chunk.map { async { transform(it) } }.awaitAll() } }
+
+/** Null instead of an exception when the server answers [request] with one of [statuses]. */
+internal suspend fun <T> nullOn(vararg statuses: HttpStatusCode, request: suspend () -> T): T? = try {
+    request()
+} catch (e: ResponseException) {
+    if (e.response.status in statuses) null else throw e
 }
 
 /** A mail request failed. [message] is meant for the user. */

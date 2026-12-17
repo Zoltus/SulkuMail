@@ -10,7 +10,6 @@ plugins {
     alias(libs.plugins.koin.compiler)
     alias(libs.plugins.kotlinxSerialization)
     alias(libs.plugins.ksp) // Used for Room compiler
-    alias(libs.plugins.room)
     alias(libs.plugins.buildConfig)
 }
 
@@ -135,10 +134,6 @@ kotlin {
             implementation(libs.kotlin.test)
         }
     }
-}
-
-room {
-    schemaDirectory("$projectDir/schemas")
 }
 
 // OAuth client IDs come from local.properties

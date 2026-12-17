@@ -5,10 +5,13 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 
-/** Cached message metadata and content. IDs are unique within a mail account. */
+/**
+ * Cached message metadata and content. IDs are unique within a mail account, but a mail can be in
+ * two folders (one you send to yourself is in Gmail's inbox and sent mail), with a row for each.
+ */
 @Entity(
     tableName = "mails",
-    primaryKeys = ["userId", "id"],
+    primaryKeys = ["userId", "id", "folder"],
     foreignKeys = [
         ForeignKey(
             entity = User::class,

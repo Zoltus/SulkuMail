@@ -2,11 +2,13 @@ package fi.sulku.sulkumail.data.local
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.UserId
 import kotlinx.coroutines.flow.Flow
 
@@ -21,14 +23,29 @@ interface MailDao {
     @Query("SELECT id FROM mails WHERE userId = :userId AND folder = :folder")
     suspend fun getIds(userId: UserId, folder: Folder): List<MailId>
 
-    @Query("SELECT * FROM mails WHERE userId = :userId AND id = :id")
+    // A mail in two folders has two rows; prefers one with the body.
+    @Query("SELECT * FROM mails WHERE userId = :userId AND id = :id ORDER BY body IS NULL LIMIT 1")
     suspend fun getMail(userId: UserId, id: MailId): Mail?
 
-    @Query("SELECT * FROM mails WHERE userId = :userId AND id = :id")
+    @Query("SELECT * FROM mails WHERE userId = :userId AND id = :id ORDER BY body IS NULL LIMIT 1")
     fun observeMail(userId: UserId, id: MailId): Flow<Mail?>
 
     @Upsert
     suspend fun upsert(mails: List<Mail>)
+
+    /** Fetched mail has only headers; what was already downloaded or made for it is kept. */
+    @Transaction
+    suspend fun upsertKeepingContent(mails: List<Mail>) = upsert(
+        mails.map { mail ->
+            val cached = if (mail.body == null) getMail(mail.userId, mail.id) else null
+            if (cached == null) mail else mail.copy(
+                body = cached.body,
+                bodyHtml = cached.bodyHtml,
+                attachments = cached.attachments,
+                summary = cached.summary,
+            )
+        }
+    )
 
     @Query("UPDATE mails SET body = :body, bodyHtml = :bodyHtml, attachments = :attachments WHERE userId = :userId AND id = :id")
     suspend fun setContent(userId: UserId, id: MailId, body: String, bodyHtml: String?, attachments: List<Attachment>)
@@ -45,9 +62,12 @@ interface MailDao {
     @Query("DELETE FROM mails WHERE userId = :userId AND id = :id")
     suspend fun delete(userId: UserId, id: MailId)
 
-    @Query("DELETE FROM mails WHERE userId = :userId AND id IN (:ids)")
-    suspend fun deleteAll(userId: UserId, ids: List<MailId>)
+    @Query("DELETE FROM mails WHERE userId = :userId AND folder = :folder AND id IN (:ids)")
+    suspend fun deleteAll(userId: UserId, folder: Folder, ids: List<MailId>)
 
-    @Query("DELETE FROM mails WHERE userId = :userId")
-    suspend fun deleteForUser(userId: UserId)
+    @Query("SELECT * FROM sync_points WHERE userId = :userId AND folder = :folder")
+    suspend fun getSyncPoint(userId: UserId, folder: Folder): SyncPoint?
+
+    @Upsert
+    suspend fun upsertSyncPoint(point: SyncPoint)
 }
