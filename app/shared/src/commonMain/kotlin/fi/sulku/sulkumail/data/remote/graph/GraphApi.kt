@@ -8,12 +8,16 @@ import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.remote.FolderChanges
 import fi.sulku.sulkumail.data.remote.FolderContents
+import fi.sulku.sulkumail.data.remote.InlineImage
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.allowSlowDownload
+import fi.sulku.sulkumail.data.remote.canShowInline
 import fi.sulku.sulkumail.data.remote.htmlToText
-import fi.sulku.sulkumail.data.remote.mapParallel
+import fi.sulku.sulkumail.data.remote.inlineImageIds
+import fi.sulku.sulkumail.data.remote.mapNotNullParallel
 import fi.sulku.sulkumail.data.remote.nullOn
 import fi.sulku.sulkumail.data.remote.receivedSince
+import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
@@ -30,6 +34,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLBuilder
 import io.ktor.http.contentType
 import org.koin.core.annotation.Single
+import kotlin.io.encoding.Base64
 import kotlin.time.Instant
 
 /** Microsoft Graph v1.0 mail. Needs `Mail.ReadWrite`. */
@@ -73,8 +78,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
         } ?: return null
         val mails = changed.values.filter { it.removed == null }
             // A read/unread change comes with nothing else, so the rest is read separately.
-            .mapParallel(PARALLEL) { if (it.isComplete) it else getMessage(accessToken, it.id) }
-            .filterNotNull()
+            .mapNotNullParallel(PARALLEL) { if (it.isComplete) it else getMessage(accessToken, it.id) }
             .map { it.toMail(userId, folder) }
             .receivedSince(since)
         return FolderChanges(changed.keys, mails, newCursor)
@@ -118,16 +122,33 @@ class GraphApi(private val http: HttpClient) : MailApi {
         }.body()
         val body = message.body
         val html = body?.content?.takeIf { body.contentType.equals("html", ignoreCase = true) }
-        return MailContent(
+        val content = MailContent(
             text = html?.let(::htmlToText) ?: body?.content.orEmpty(),
             html = html,
-            // Inline ones are images shown inside the HTML.
-            attachments = message.attachments.filterNot { it.isInline }.map {
-                // An attached mail has only its subject as the name, and downloads as a .eml file.
-                val name = if (it.type == "#microsoft.graph.itemAttachment") "${it.name ?: "mail"}.eml" else it.name.orEmpty()
-                Attachment(it.id, name, it.contentType ?: "application/octet-stream", it.size)
-            },
+            attachments = message.attachments.map { it.toAttachment() },
         )
+        if (inlineImageIds(html).isEmpty()) return content
+        val images = message.attachments.filter { it.isInline }.map { it.toAttachment() }.filter { it.canShowInline }
+            .mapNotNullParallel(PARALLEL) { getInlineImage(accessToken, id, it) }
+        return content.withInlineImages(images)
+    }
+
+    /** Read one by one, because an attachment's Content-ID isn't available when they're listed. */
+    private suspend fun getInlineImage(accessToken: String, id: MailId, image: Attachment): InlineImage? {
+        val file: GraphAttachment = nullOn(HttpStatusCode.NotFound) {
+            http.get("$BASE/messages/${id.value}/attachments/${image.id}") {
+                authorize(accessToken)
+                allowSlowDownload()
+            }.body()
+        } ?: return null
+        return if (file.contentId == null || file.contentBytes == null) null
+        else InlineImage(file.contentId, image, Base64.decode(file.contentBytes))
+    }
+
+    private fun GraphAttachment.toAttachment(): Attachment {
+        // An attached mail has only its subject as the name, and downloads as a .eml file.
+        val fileName = if (type == "#microsoft.graph.itemAttachment") "${name ?: "mail"}.eml" else name.orEmpty()
+        return Attachment(id, fileName, contentType ?: "application/octet-stream", size)
     }
 
     override suspend fun fetchAttachment(accessToken: String, id: MailId, attachmentId: String): ByteArray =

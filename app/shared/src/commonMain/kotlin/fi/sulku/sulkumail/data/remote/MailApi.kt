@@ -68,9 +68,9 @@ class FolderChanges(changedIds: Set<MailId>, val mails: List<Mail>, val cursor: 
 internal fun List<Mail>.receivedSince(since: Instant?): List<Mail> =
     if (since == null) this else filter { it.receivedAtEpochMillis >= since.toEpochMilliseconds() }
 
-/** Runs [transform] for [limit] items at a time, keeping their order. */
-internal suspend fun <T, R> Iterable<T>.mapParallel(limit: Int, transform: suspend (T) -> R): List<R> =
-    chunked(limit).flatMap { chunk -> coroutineScope { chunk.map { async { transform(it) } }.awaitAll() } }
+/** Runs [transform] for [limit] items at a time, keeping their order and leaving out nulls. */
+internal suspend fun <T, R : Any> Iterable<T>.mapNotNullParallel(limit: Int, transform: suspend (T) -> R?): List<R> =
+    chunked(limit).flatMap { chunk -> coroutineScope { chunk.map { async { transform(it) } }.awaitAll() } }.filterNotNull()
 
 /** A big file may take minutes, as long as data keeps coming; the engine's own limit can be 15 seconds. */
 internal fun HttpRequestBuilder.allowSlowDownload() = timeout {

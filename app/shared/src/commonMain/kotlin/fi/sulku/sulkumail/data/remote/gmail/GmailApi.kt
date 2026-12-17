@@ -9,14 +9,18 @@ import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.splitAddresses
 import fi.sulku.sulkumail.data.remote.FolderChanges
 import fi.sulku.sulkumail.data.remote.FolderContents
+import fi.sulku.sulkumail.data.remote.InlineImage
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.allowSlowDownload
+import fi.sulku.sulkumail.data.remote.canShowInline
 import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
 import fi.sulku.sulkumail.data.remote.decodeText
 import fi.sulku.sulkumail.data.remote.htmlToText
-import fi.sulku.sulkumail.data.remote.mapParallel
+import fi.sulku.sulkumail.data.remote.inlineImageIds
+import fi.sulku.sulkumail.data.remote.mapNotNullParallel
 import fi.sulku.sulkumail.data.remote.nullOn
 import fi.sulku.sulkumail.data.remote.receivedSince
+import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
@@ -110,7 +114,7 @@ class GmailApi(private val http: HttpClient) : MailApi {
     }
 
     private suspend fun getHeaders(accessToken: String, ids: Collection<MailId>): List<GmailMessage> =
-        ids.mapParallel(PARALLEL) { getHeaders(accessToken, it) }.filterNotNull()
+        ids.mapNotNullParallel(PARALLEL) { getHeaders(accessToken, it) }
 
     /** Labels, snippet and the headers the list shows; null if the message was deleted meanwhile. */
     private suspend fun getHeaders(accessToken: String, id: MailId): GmailMessage? = nullOn(HttpStatusCode.NotFound) {
@@ -121,14 +125,19 @@ class GmailApi(private val http: HttpClient) : MailApi {
         }.body()
     }
 
-    /** The whole MIME tree in one request; attachment data stays on the server. */
+    /** The whole MIME tree in one request, then the images its HTML shows. Other files stay on the server. */
     override suspend fun fetchContent(accessToken: String, id: MailId): MailContent {
         val message: GmailMessage = http.get("$BASE/messages/${id.value}") {
             bearerAuth(accessToken)
             parameter("format", "full")
             parameter("fields", "id,payload") // not the labels and headers again
         }.body()
-        return message.payload?.toContent() ?: MailContent("")
+        val payload = message.payload ?: return MailContent("")
+        val content = payload.toContent()
+        val images = payload.inlineImages(content.html).entries.mapNotNullParallel(PARALLEL) { (contentId, image) ->
+            nullOn(HttpStatusCode.NotFound) { InlineImage(contentId, image, fetchAttachment(accessToken, id, image.id)) }
+        }
+        return content.withInlineImages(images)
     }
 
     override suspend fun fetchAttachment(accessToken: String, id: MailId, attachmentId: String): ByteArray {
@@ -202,24 +211,30 @@ private val Folder.gmailLabel: String
         Folder.TRASH -> "TRASH"
     }
 
-/**
- * The first text and HTML bodies (multipart/alternative puts both side by side) and the parts
- * that are files. Images shown inside the HTML (`cid:` with a Content-ID) aren't listed as files.
- */
+/** The first text and HTML bodies (multipart/alternative puts both side by side) and the parts that are files. */
 internal fun GmailPart.toContent(): MailContent {
     val parts = flatten()
     fun body(mimeType: String) = parts.firstNotNullOfOrNull { part ->
         part.takeIf { it.mimeType.equals(mimeType, ignoreCase = true) && it.filename.isNullOrEmpty() }?.decodedData()
     }
     val html = body("text/html")
-    val attachments = parts.mapNotNull { part ->
-        val attachmentId = part.body?.attachmentId ?: return@mapNotNull null
-        val inline = part.header("Content-ID") != null &&
-            part.header("Content-Disposition")?.startsWith("attachment", ignoreCase = true) != true
-        if (part.filename.isNullOrEmpty() || inline) return@mapNotNull null
-        Attachment(attachmentId, part.filename, part.mimeType ?: "application/octet-stream", part.body.size)
-    }
+    val attachments = parts.mapNotNull { it.toAttachment() }.filter { it.name.isNotEmpty() }
     return MailContent(text = body("text/plain") ?: html?.let(::htmlToText).orEmpty(), html = html, attachments = attachments)
+}
+
+/** The attached images that [html] shows, by their Content-ID. */
+internal fun GmailPart.inlineImages(html: String?): Map<String, Attachment> {
+    val shownIds = inlineImageIds(html)
+    return flatten().mapNotNull { part ->
+        val contentId = part.header("Content-ID")?.trim()?.removeSurrounding("<", ">")?.takeIf { it in shownIds }
+        val image = part.toAttachment()?.takeIf { it.canShowInline }
+        if (contentId != null && image != null) contentId to image else null
+    }.toMap()
+}
+
+/** Null for text and for parts that only hold other parts. */
+private fun GmailPart.toAttachment(): Attachment? = body?.attachmentId?.let {
+    Attachment(it, filename.orEmpty(), mimeType ?: "application/octet-stream", body.size)
 }
 
 private fun GmailPart.flatten(): List<GmailPart> = listOf(this) + parts.flatMap { it.flatten() }

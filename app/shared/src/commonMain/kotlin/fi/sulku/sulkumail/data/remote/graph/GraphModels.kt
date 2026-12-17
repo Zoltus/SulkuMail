@@ -65,6 +65,9 @@ internal class GraphAttachment(
     val contentType: String? = null,
     val size: Long = 0,
     val isInline: Boolean = false,
+    /** These two come only when a single file is read. */
+    val contentId: String? = null,
+    val contentBytes: String? = null,
 )
 
 /** Only the given fields change; the others are left out of the request. */

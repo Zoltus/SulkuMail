@@ -21,6 +21,7 @@ import fi.sulku.sulkumail.data.repositories.RoomMailRepository
 import fi.sulku.sulkumail.data.repositories.RoomUserRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlin.io.encoding.Base64
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -109,7 +110,8 @@ class MailSyncTest {
         assertEquals(listOf("a", "b", "c", "d", "e", "f"), downloaded())
         val inbox = cached(gmailId)
         assertEquals(setOf("a", "e"), inbox.keys)
-        assertEquals(listOf(true, true, "body of a"), inbox.getValue("a").let { listOf(it.isRead, it.isStarred, it.body) })
+        assertNull(inbox.getValue("a").body) // The list leaves bodies out.
+        assertEquals(listOf(true, true, "body of a"), mails.getMail(gmailId, MailId("a"))?.let { listOf(it.isRead, it.isStarred, it.body) })
 
         history = """{"historyId":"200"}"""
         sync(gmailId)
@@ -252,6 +254,36 @@ class MailSyncTest {
             listOf("/gmail/v1/users/me/messages/m1/attachments/att", "/v1.0/me/messages/m1/attachments/att/\$value"),
             server.requests.map { it.path },
         )
+    }
+
+    @Test
+    fun imagesInsideTheMailAreDownloadedWithIt() = runBlocking {
+        fun base64(text: String) = Base64.UrlSafe.encode(text.encodeToByteArray())
+        val shown = """<img src="data:image/png;base64,AQI=">"""
+
+        cacheMail(gmailId)
+        server.respond = {
+            if ("/attachments/" in it.path) 200 to """{"size":2,"data":"AQI="}"""
+            else 200 to """{"id":"m1","payload":{"mimeType":"multipart/related","parts":[
+                {"mimeType":"text/html","body":{"data":"${base64("""<img src="cid:pic">""")}"}},
+                {"mimeType":"image/png","filename":"pic.png","headers":[{"name":"Content-ID","value":"<pic>"}],"body":{"attachmentId":"att"}}]}}"""
+        }
+        sync.downloadContent(assertNotNull(users.getUser(gmailId)), id)
+        assertEquals(shown to 0, mails.getMail(gmailId, id)?.let { it.bodyHtml to it.attachments.size })
+
+        // Marked inline but not shown anywhere: stays an attachment, so it can be saved.
+        cacheMail(outlookId)
+        server.respond = {
+            when (it.path.substringAfterLast("/")) {
+                "pic" -> 200 to """{"id":"pic","contentId":"pic","contentBytes":"AQI="}"""
+                "other" -> 200 to """{"id":"other","contentId":"other","contentBytes":"AQI="}"""
+                else -> 200 to """{"body":{"contentType":"html","content":"<img src=\"cid:pic\">"},"attachments":[
+                    {"id":"pic","name":"pic.png","contentType":"image/png","isInline":true},
+                    {"id":"other","name":"other.png","contentType":"image/png","isInline":true}]}"""
+            }
+        }
+        sync.downloadContent(assertNotNull(users.getUser(outlookId)), id)
+        assertEquals(shown to listOf("other.png"), mails.getMail(outlookId, id)?.let { m -> m.bodyHtml to m.attachments.map { it.name } })
     }
 
     // Read, star and delete

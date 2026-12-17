@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -126,6 +127,7 @@ fun MailScreen(
 private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Unit, extras: @Composable () -> Unit) {
     // Asked again for each mail; loading them tells the sender the mail was opened.
     var allowRemoteContent by rememberSaveable(mail.id.value) { mutableStateOf(false) }
+    val hasRemoteContent = remember(mail.bodyHtml) { mail.bodyHtml != null && hasRemoteContent(mail.bodyHtml) }
     val uriHandler = LocalUriHandler.current
 
     Column(Modifier.fillMaxSize()) {
@@ -151,7 +153,7 @@ private fun MailContent(mail: Mail, downloadState: SyncState, onRetry: () -> Uni
                     TextButton(onClick = onRetry) { Text("Retry") }
                 }
             }
-            if (mail.bodyHtml != null && !allowRemoteContent && hasRemoteContent(mail.bodyHtml)) {
+            if (hasRemoteContent && !allowRemoteContent) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Images from the internet are hidden.",
@@ -234,7 +236,7 @@ private fun AttachmentRow(attachment: Attachment, state: SaveState?, onSave: (Pl
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(FeatherIcons.Paperclip, contentDescription = null, modifier = Modifier.size(16.dp))
-        Text(attachment.name, modifier = Modifier.weight(1f, fill = false).padding(start = 8.dp))
+        Text(attachment.fileName, modifier = Modifier.weight(1f, fill = false).padding(start = 8.dp))
         Text(
             when (state) {
                 null -> formatSize(attachment.size)

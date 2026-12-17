@@ -15,7 +15,7 @@ interface MailRepository {
 
     fun observeMails(userId: UserId): Flow<List<Mail>>
 
-    /** [folder]'s cached mail, newest first. */
+    /** [folder]'s cached mail for a list, newest first. Bodies are left out; [observeMail] has them. */
     fun observeMails(userId: UserId, folder: Folder): Flow<List<Mail>>
 
     suspend fun cachedIds(userId: UserId, folder: Folder): Set<MailId>

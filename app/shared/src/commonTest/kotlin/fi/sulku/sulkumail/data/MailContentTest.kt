@@ -1,11 +1,16 @@
 package fi.sulku.sulkumail.data
 
 import fi.sulku.sulkumail.data.model.Attachment
+import fi.sulku.sulkumail.data.model.MailContent
+import fi.sulku.sulkumail.data.remote.InlineImage
+import fi.sulku.sulkumail.data.remote.canShowInline
 import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
 import fi.sulku.sulkumail.data.remote.decodeText
 import fi.sulku.sulkumail.data.remote.gmail.GmailPart
+import fi.sulku.sulkumail.data.remote.gmail.inlineImages
 import fi.sulku.sulkumail.data.remote.gmail.toContent
 import fi.sulku.sulkumail.data.remote.htmlToText
+import fi.sulku.sulkumail.data.remote.withInlineImages
 import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
@@ -40,13 +45,13 @@ class MailContentTest {
 
     @Test
     fun gmailContentTakesTextHtmlAndFileAttachments() {
-        val content = gmailPart(
+        val payload = gmailPart(
             """
             {"mimeType": "multipart/mixed", "parts": [
               {"mimeType": "multipart/alternative", "parts": [
                 {"mimeType": "text/plain", "headers": [{"name": "Content-Type", "value": "text/plain; charset=\"UTF-8\""}],
                  "body": {"data": "${base64("Hi ✓")}"}},
-                {"mimeType": "text/html", "body": {"data": "${base64("<p>Hi ✓</p>")}"}}
+                {"mimeType": "text/html", "body": {"data": "${base64("<p>Hi ✓<img src=cid:logo></p>")}"}}
               ]},
               {"mimeType": "image/png", "filename": "logo.png",
                "headers": [{"name": "Content-ID", "value": "<logo>"}, {"name": "Content-Disposition", "value": "inline"}],
@@ -54,10 +59,15 @@ class MailContentTest {
               {"mimeType": "application/pdf", "filename": "bill.pdf", "body": {"attachmentId": "a-1", "size": 2048}}
             ]}
             """,
-        ).toContent()
+        )
+        val content = payload.toContent()
         assertEquals("Hi ✓", content.text)
-        assertEquals("<p>Hi ✓</p>", content.html)
-        assertEquals(listOf(Attachment("a-1", "bill.pdf", "application/pdf", 2048)), content.attachments)
+        assertEquals("<p>Hi ✓<img src=cid:logo></p>", content.html)
+        val logo = Attachment("inline-1", "logo.png", "image/png", 10)
+        val bill = Attachment("a-1", "bill.pdf", "application/pdf", 2048)
+        assertEquals(listOf(logo, bill), content.attachments)
+        assertEquals(mapOf("logo" to logo), payload.inlineImages(content.html))
+        assertEquals(emptyMap(), payload.inlineImages("<p>No images</p>"))
     }
 
     @Test
@@ -78,6 +88,32 @@ class MailContentTest {
 
     // Gmail sends base64url; padding is optional.
     private fun base64(text: String) = Base64.UrlSafe.encode(text.encodeToByteArray()).trimEnd('=')
+
+    @Test
+    fun inlineImagesMoveFromAttachmentsIntoTheHtml() {
+        val shown = Attachment("1", "a.png", "image/png", 2)
+        val unused = Attachment("2", "b.png", "image/png", 2)
+        val content = MailContent("", """<img src="CID:a%40x"> cid:missing""", listOf(shown, unused))
+            .withInlineImages(listOf(InlineImage("a@x", shown, byteArrayOf(1, 2)), InlineImage("b", unused, byteArrayOf(3))))
+        assertEquals("""<img src="data:image/png;base64,AQI="> cid:missing""", content.html)
+        assertEquals(listOf(unused), content.attachments)
+    }
+
+    @Test
+    fun imagesRepeatedPastTheLimitStayAttachments() {
+        val big = InlineImage("big", Attachment("1", "big.png", "image/png", 4), ByteArray(4))
+        val small = InlineImage("small", Attachment("2", "small.png", "image/png", 1), byteArrayOf(0))
+        val html = """<img src="cid:big"><img src="cid:big"><img src="cid:small">"""
+        val content = MailContent("", html, listOf(big.attachment, small.attachment)).withInlineImages(listOf(big, small), maxBytes = 7)
+        assertEquals("""<img src="cid:big"><img src="cid:big"><img src="data:image/png;base64,AA==">""", content.html)
+        assertEquals(listOf(big.attachment), content.attachments)
+    }
+
+    @Test
+    fun onlyKnownImageTypesAreShownInline() {
+        fun type(mimeType: String) = Attachment("id", "", mimeType, 0).canShowInline
+        assertEquals(listOf(true, false, false), listOf(type("image/PNG"), type("image/heic"), type("image/png\" onerror=\"x")))
+    }
 
     @Test
     fun attachmentNamesAreSafeFileNames() {

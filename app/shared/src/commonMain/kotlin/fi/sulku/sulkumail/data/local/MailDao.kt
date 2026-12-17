@@ -17,7 +17,12 @@ interface MailDao {
     @Query("SELECT * FROM mails WHERE userId = :userId ORDER BY receivedAtEpochMillis DESC, id")
     fun observeMails(userId: UserId): Flow<List<Mail>>
 
-    @Query("SELECT * FROM mails WHERE userId = :userId AND folder = :folder ORDER BY receivedAtEpochMillis DESC, id")
+    /** For the list, so without the bodies and summaries: with images inside they can be megabytes each. */
+    @Query(
+        "SELECT userId, id, sender, recipients, subject, NULL AS body, receivedAtEpochMillis, cc, bcc, labels, threadId, " +
+            "isRead, isStarred, preview, folder, NULL AS bodyHtml, attachments, NULL AS summary FROM mails " +
+            "WHERE userId = :userId AND folder = :folder ORDER BY receivedAtEpochMillis DESC, id"
+    )
     fun observeFolder(userId: UserId, folder: Folder): Flow<List<Mail>>
 
     @Query("SELECT id FROM mails WHERE userId = :userId AND folder = :folder")
