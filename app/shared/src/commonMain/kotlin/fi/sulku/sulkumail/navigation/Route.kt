@@ -12,8 +12,14 @@ sealed interface Route : NavKey {
     @Serializable data object Settings : Route
     @Serializable data object ManageAccounts : Route
     @Serializable data object MailEditor : Route
+    /** A screen with a mail list. */
+    sealed interface MailList : Route
     /** The mail list of one account's [folder]. */
-    @Serializable data class MailsRoute(val userId: UserId, val folder: Folder) : Route
+    @Serializable data class MailsRoute(val userId: UserId, val folder: Folder) : MailList
+    /** The mail list of a custom folder, from several account folders. */
+    @Serializable data class CustomFolderRoute(val id: String) : MailList
+    /** Makes a new custom folder, or edits the one with [id]. */
+    @Serializable data class CustomFolderEditor(val id: String? = null) : Route
     /** One mail; IDs are only unique within an account. */
     @Serializable data class MailRoute(val userId: UserId, val mailId: MailId) : Route
 }

@@ -35,13 +35,16 @@ import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronUp
 import compose.icons.feathericons.Edit
 import compose.icons.feathericons.FileText
+import compose.icons.feathericons.FolderPlus
 import compose.icons.feathericons.Inbox
+import compose.icons.feathericons.Layers
 import compose.icons.feathericons.Menu
 import compose.icons.feathericons.Send
 import compose.icons.feathericons.Settings
 import compose.icons.feathericons.Trash2
 import compose.icons.feathericons.Users
 import fi.sulku.sulkumail.auth.MailProvider
+import fi.sulku.sulkumail.data.model.CustomFolder
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.label
@@ -67,6 +70,7 @@ fun SideDrawer(
     backStack: NavBackStack<NavKey>,
     drawerState: DrawerState,
     users: List<User>,
+    customFolders: List<CustomFolder>,
     content: @Composable () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -79,7 +83,7 @@ fun SideDrawer(
                         modifier = Modifier.width(DrawerWidth),
                         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        DrawerContent(users, current, onNavigate = backStack::navigateTo)
+                        DrawerContent(users, customFolders, current, onNavigate = backStack::navigateTo)
                     }
                 },
                 content = content,
@@ -92,7 +96,7 @@ fun SideDrawer(
                         modifier = Modifier.width(DrawerWidth),
                         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        DrawerContent(users, current, onNavigate = { route ->
+                        DrawerContent(users, customFolders, current, onNavigate = { route ->
                             backStack.navigateTo(route)
                             scope.launch { drawerState.close() }
                         })
@@ -110,9 +114,14 @@ fun SideDrawer(
     }
 }
 
-/** New mail on top, the accounts with their folders in the middle, navigation at the bottom. */
+/** New mail on top, combined folders and the accounts with their folders in the middle, navigation at the bottom. */
 @Composable
-private fun ColumnScope.DrawerContent(users: List<User>, current: NavKey?, onNavigate: (Route) -> Unit) {
+private fun ColumnScope.DrawerContent(
+    users: List<User>,
+    customFolders: List<CustomFolder>,
+    current: NavKey?,
+    onNavigate: (Route) -> Unit,
+) {
     DrawerItem("New mail", FeatherIcons.Edit, selected = current == Route.MailEditor) {
         onNavigate(Route.MailEditor)
     }
@@ -126,6 +135,18 @@ private fun ColumnScope.DrawerContent(users: List<User>, current: NavKey?, onNav
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(16.dp),
             )
+        }
+        customFolders.forEach { folder ->
+            key(folder.id) {
+                val route = Route.CustomFolderRoute(folder.id)
+                DrawerItem(folder.name, FeatherIcons.Layers, selected = current == route) { onNavigate(route) }
+            }
+        }
+        if (users.isNotEmpty()) {
+            DrawerItem("Combine folders", FeatherIcons.FolderPlus, selected = current == Route.CustomFolderEditor()) {
+                onNavigate(Route.CustomFolderEditor())
+            }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
         }
         val openFolder = current as? Route.MailsRoute
         users.forEach { user ->

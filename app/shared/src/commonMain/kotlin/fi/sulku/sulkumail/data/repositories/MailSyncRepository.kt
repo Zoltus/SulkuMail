@@ -4,6 +4,7 @@ import fi.sulku.sulkumail.auth.AccessTokens
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.FolderSource
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.User
@@ -36,11 +37,21 @@ class MailSyncRepository(
     /** Sends one change at a time, so quick clicks reach the server in the order they were made. */
     private val changes = Mutex()
 
+    /** One per account folder, so two screens showing the same folder (a combined one) don't download it at once. */
+    private val folderLocks = mutableMapOf<FolderSource, Mutex>()
+    private val folderLocksLock = Mutex()
+
     /**
      * Brings [folder]'s cached mail up to date with the server, within the account's
-     * [User.syncWindow]. After the first time, only what changed is downloaded.
+     * [User.syncWindow]. After the first time, only what changed is downloaded. A sync of the same
+     * folder already running is waited for first.
      */
-    suspend fun sync(user: User, folder: Folder) = remote(user) { api, accessToken ->
+    suspend fun sync(user: User, folder: Folder) = folderLock(user, folder).withLock { syncNow(user, folder) }
+
+    private suspend fun folderLock(user: User, folder: Folder) =
+        folderLocksLock.withLock { folderLocks.getOrPut(FolderSource(user.id, folder)) { Mutex() } }
+
+    private suspend fun syncNow(user: User, folder: Folder) = remote(user) { api, accessToken ->
         val since = user.syncWindow.since(Instant.fromEpochMilliseconds(user.addedAtEpochMillis))
         val last = mails.getSyncPoint(user.id, folder)
         val changes = last?.let { api.fetchChanges(accessToken, user.id, folder, since, it.cursor) }

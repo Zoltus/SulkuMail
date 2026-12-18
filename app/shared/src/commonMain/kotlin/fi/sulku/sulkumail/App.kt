@@ -23,6 +23,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import fi.sulku.sulkumail.navigation.Route
 import fi.sulku.sulkumail.navigation.navigateTo
+import fi.sulku.sulkumail.screens.custom_folder.CustomFolderEditorScreen
 import fi.sulku.sulkumail.screens.mail.MailScreen
 import fi.sulku.sulkumail.screens.mails.MailsScreen
 import fi.sulku.sulkumail.screens.manage_accounts.ManageAccounts
@@ -46,6 +47,7 @@ fun App() {
 fun NavigationRoot(
     modifier: Modifier = Modifier,
     accountsViewModel: AccountsViewModel = koinViewModel(),
+    customFoldersViewModel: CustomFoldersViewModel = koinViewModel(),
 ) {
     // Only used by the modal drawer on narrow windows; wide windows keep the drawer open.
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -58,6 +60,8 @@ fun NavigationRoot(
                     subclass(Route.ManageAccounts::class, Route.ManageAccounts.serializer())
                     subclass(Route.MailsRoute::class, Route.MailsRoute.serializer())
                     subclass(Route.MailRoute::class, Route.MailRoute.serializer())
+                    subclass(Route.CustomFolderRoute::class, Route.CustomFolderRoute.serializer())
+                    subclass(Route.CustomFolderEditor::class, Route.CustomFolderEditor.serializer())
                 }
             }
         },
@@ -66,11 +70,13 @@ fun NavigationRoot(
     )
 
     val users by accountsViewModel.users.collectAsState()
+    val customFolders by customFoldersViewModel.folders.collectAsState()
 
     SideDrawer(
         backStack = backStack,
         drawerState = drawerState,
         users = users,
+        customFolders = customFolders,
     ) {
         NavDisplay(
             modifier = modifier,
@@ -89,11 +95,26 @@ fun NavigationRoot(
                     is Route.Settings -> NavEntry(key) { SettingsScreen() }
                     is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
                     is Route.MailEditor -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailEditorScreen()*/ }
-                    is Route.MailsRoute -> NavEntry(key) {
+                    is Route.MailList -> NavEntry(key) {
                         MailsScreen(
-                            user = users.find { it.id == key.userId },
                             route = key,
                             onOpen = { backStack.navigateTo(Route.MailRoute(it.userId, it.id)) },
+                            onEdit = { backStack.navigateTo(Route.CustomFolderEditor(it.id)) },
+                        )
+                    }
+                    is Route.CustomFolderEditor -> NavEntry(key) {
+                        CustomFolderEditorScreen(
+                            route = key,
+                            // A new folder opens in place of the editor; an edited one is under it already.
+                            onSaved = { id ->
+                                backStack.remove(key)
+                                backStack.navigateTo(Route.CustomFolderRoute(id))
+                            },
+                            onDeleted = { id ->
+                                backStack.removeAll { it == Route.CustomFolderRoute(id) || it == Route.CustomFolderEditor(id) }
+                                if (backStack.isEmpty()) backStack.add(Route.Settings)
+                            },
+                            onCancel = { backStack.remove(key) },
                         )
                     }
                     is Route.MailRoute -> NavEntry(key) {
