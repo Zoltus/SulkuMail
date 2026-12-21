@@ -16,6 +16,8 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import fi.sulku.sulkumail.BuildConfig
 import fi.sulku.sulkumail.data.model.User
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import org.koin.core.annotation.Single
 
@@ -28,6 +30,8 @@ internal class AndroidGoogleAuthProvider(private val context: Context) : AuthPro
     override val provider = MailProvider.GOOGLE
     override val description = "Account on this phone"
     private val scopes = provider.scopes.map(::Scope)
+    /** Folders are synced at once; the ones that wait find access already granted instead of asking again. */
+    private val authorizing = Mutex()
 
     override suspend fun signIn(): User? = try {
         val activity = SignInActivity.require()
@@ -67,14 +71,14 @@ internal class AndroidGoogleAuthProvider(private val context: Context) : AuthPro
     }
 
     /** Returns an access token, showing the consent sheet only when Gmail access isn't granted yet. */
-    private suspend fun authorize(email: String): String {
+    private suspend fun authorize(email: String): String = authorizing.withLock {
         val request = AuthorizationRequest.Builder()
             .setRequestedScopes(scopes)
             .setAccount(Account(email, "com.google"))
             .build()
         val result = Identity.getAuthorizationClient(context).authorize(request).await()
         if (!result.hasResolution()) {
-            return result.accessToken ?: error("Google returned no access token")
+            return@withLock result.accessToken ?: error("Google returned no access token")
         }
 
         val pendingIntent = result.pendingIntent ?: error("Google's consent screen could not be shown")
@@ -85,6 +89,6 @@ internal class AndroidGoogleAuthProvider(private val context: Context) : AuthPro
         } catch (e: ApiException) {
             error("Gmail access was not granted (${e.statusCode})")
         }
-        return granted.accessToken ?: error("Google returned no access token")
+        granted.accessToken ?: error("Google returned no access token")
     }
 }

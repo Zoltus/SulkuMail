@@ -9,6 +9,8 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.lang.ref.WeakReference
 
 /** Thrown inside the Android sign-in flows when the user backs out; the providers turn it into `null`. */
@@ -24,6 +26,8 @@ internal object SignInActivity {
     private var intentLauncher: ActivityResultLauncher<Intent>? = null
     // Kept outside the activity, so a result still arrives after the screen is recreated (e.g. rotation).
     private var pending: CompletableDeferred<ActivityResult>? = null
+    /** One screen at a time: a second one would take over [pending], and the first would wait forever. */
+    private val screen = Mutex()
 
     fun attach(activity: ComponentActivity) {
         this.activity = WeakReference(activity)
@@ -41,10 +45,10 @@ internal object SignInActivity {
     suspend fun launch(intent: Intent): ActivityResult =
         await { checkNotNull(intentLauncher) { NOT_OPEN }.launch(intent) }
 
-    private suspend fun await(start: () -> Unit): ActivityResult {
+    private suspend fun await(start: () -> Unit): ActivityResult = screen.withLock {
         val result = CompletableDeferred<ActivityResult>().also { pending = it }
         start()
-        return result.await()
+        result.await()
     }
 
     private const val NOT_OPEN = "Open the app before signing in"
