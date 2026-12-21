@@ -26,6 +26,7 @@ import fi.sulku.sulkumail.AuthViewModel
 import fi.sulku.sulkumail.auth.AuthProvider
 import fi.sulku.sulkumail.components.DeleteButton
 import fi.sulku.sulkumail.data.model.SyncWindow
+import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -196,6 +197,7 @@ fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
     val accounts by viewModel.users.collectAsStateWithLifecycle()
     // Looked up by ID, so the dialog shows the saved value after a change.
     var settingsFor by remember { mutableStateOf<UserId?>(null) }
+    var removing by remember { mutableStateOf<UserId?>(null) }
 
     Spacer(Modifier.height(16.dp))
     Text(
@@ -215,7 +217,7 @@ fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
                 icon = FeatherIcons.Mail,
                 iconDesc = "Account Icon",
                 onSettings = { settingsFor = user.id },
-                onDelete = { viewModel.removeUser(user) }
+                onDelete = { removing = user.id }
             )
         }
     }
@@ -237,6 +239,23 @@ fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
             onDismiss = { settingsFor = null },
         )
     }
+
+    accounts.find { it.id == removing }?.let { user ->
+        RemoveAccountDialog(user, onRemove = { viewModel.removeUser(user) }, onDismiss = { removing = null })
+    }
+}
+
+@Composable
+private fun RemoveAccountDialog(user: User, onRemove: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Remove account?") },
+        text = { Text("${user.email} and its downloaded mail are removed from this device. The mail stays in ${user.provider.label}.") },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); onRemove() }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Picks how much older mail the account downloads; see [SyncWindow]. */
