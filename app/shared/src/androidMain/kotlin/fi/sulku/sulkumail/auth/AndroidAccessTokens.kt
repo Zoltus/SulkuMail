@@ -39,7 +39,7 @@ internal class AndroidAccessTokens(
 internal class GoogleBrowserAccessTokens(http: HttpClient, context: Context) :
     OAuthAccessTokens(http, KSafe(context, fileName = "tokens")) {
     override fun endpoint(provider: MailProvider) = TokenEndpoint(
-        tokenUrl = "https://oauth2.googleapis.com/token",
+        tokenUrl = provider.tokenUrl,
         clientId = BuildConfig.GOOGLE_ANDROID_CLIENT_ID,
     )
 }

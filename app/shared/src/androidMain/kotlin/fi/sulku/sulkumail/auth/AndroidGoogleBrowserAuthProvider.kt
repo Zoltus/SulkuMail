@@ -35,13 +35,13 @@ internal class AndroidGoogleBrowserAuthProvider(
         val clientId = BuildConfig.GOOGLE_ANDROID_CLIENT_ID
             .ifBlank { error("Set sulkumail.google.androidClientId in local.properties") }
         val request = AuthorizationRequest.Builder(
-            GOOGLE,
+            AuthorizationServiceConfiguration(provider.authorizeUrl.toUri(), provider.tokenUrl.toUri()),
             clientId,
             ResponseTypeValues.CODE,
             // Google's Android clients accept "<package>:/<path>" as the redirect.
             "${context.packageName}:/oauth2redirect".toUri(),
         )
-            .setScopes(listOf("openid", "email", "profile") + provider.scopes)
+            .setScopes(provider.signInScopes)
             .setPrompt("select_account")
             .build()
 
@@ -75,11 +75,4 @@ internal class AndroidGoogleBrowserAuthProvider(
                 else cont.resumeWithException(IllegalStateException("Google sign-in failed: ${e?.errorDescription ?: e?.error}", e))
             }
         }
-
-    private companion object {
-        val GOOGLE = AuthorizationServiceConfiguration(
-            "https://accounts.google.com/o/oauth2/v2/auth".toUri(),
-            "https://oauth2.googleapis.com/token".toUri(),
-        )
-    }
 }
