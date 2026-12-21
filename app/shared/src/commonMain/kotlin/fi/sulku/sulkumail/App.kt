@@ -25,6 +25,7 @@ import fi.sulku.sulkumail.navigation.Route
 import fi.sulku.sulkumail.navigation.navigateTo
 import fi.sulku.sulkumail.screens.custom_folder.CustomFolderEditorScreen
 import fi.sulku.sulkumail.screens.mail.MailScreen
+import fi.sulku.sulkumail.screens.mail_editor.MailEditorScreen
 import fi.sulku.sulkumail.screens.mails.MailsScreen
 import fi.sulku.sulkumail.screens.manage_accounts.ManageAccounts
 import fi.sulku.sulkumail.screens.settings.SettingsScreen
@@ -94,7 +95,7 @@ fun NavigationRoot(
                 when (key) {
                     is Route.Settings -> NavEntry(key) { SettingsScreen() }
                     is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
-                    is Route.MailEditor -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel)/*MailEditorScreen()*/ }
+                    is Route.MailEditor -> NavEntry(key) { MailEditorScreen() }
                     is Route.MailList -> NavEntry(key) {
                         MailsScreen(
                             route = key,
