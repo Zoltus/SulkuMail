@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import fi.sulku.sulkumail.data.model.RemoteContent
 import io.ktor.http.Url
+import io.ktor.http.encodeURLParameter
 
 /**
  * Shows an HTML mail in the platform's browser engine: Android WebView, iOS WKWebView, or
@@ -88,3 +89,20 @@ fun linkHost(url: String): String = runCatching { Url(url).host }.getOrDefault("
 fun isExternalLink(url: String): Boolean =
     url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true) ||
         url.startsWith("mailto:", ignoreCase = true)
+
+/**
+ * [url] with the characters browsers accept but Java's stricter `URI` doesn't percent-encoded, e.g.
+ * the `|` in `?a=b|c`. Without this, such links don't open on desktop.
+ */
+fun strictUrl(url: String): String {
+    val host = siteAddress.find(url)?.value.orEmpty() // Left as is: an IPv6 address is in [brackets].
+    // Only the first # is allowed: it starts the fragment.
+    return host + url.removePrefix(host).split('#', limit = 2).joinToString("#") { part ->
+        notInUris.replace(part) { it.value.encodeURLParameter() }
+    }
+}
+
+private val siteAddress = Regex("""^https?://[^/?#]*""", RegexOption.IGNORE_CASE)
+
+/** Includes a `%` that isn't part of an encoded character. */
+private val notInUris = Regex("""[\u0000-\u0020"<>\\^`{|}\[\]#\u007F]|%(?![0-9a-fA-F]{2})""")

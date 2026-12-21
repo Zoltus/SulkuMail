@@ -54,6 +54,7 @@ import fi.sulku.sulkumail.components.hasRemoteContent
 import fi.sulku.sulkumail.components.isExternalLink
 import fi.sulku.sulkumail.components.plainTextToHtml
 import fi.sulku.sulkumail.components.remoteSites
+import fi.sulku.sulkumail.components.strictUrl
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
@@ -200,7 +201,7 @@ private fun MailContent(
         mail.bodyHtml ?: mail.body?.takeIf { it.length > MAX_TEXT_LENGTH }?.let(::plainTextToHtml)
     }
     val uriHandler = LocalUriHandler.current
-    fun openLink(url: String) = runCatching { uriHandler.openUri(url) }
+    fun openLink(url: String) = runCatching { uriHandler.openUri(strictUrl(url)) }
     var clickedLink by remember(mail.id) { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
