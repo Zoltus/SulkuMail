@@ -227,6 +227,16 @@ class MailSyncTest {
     }
 
     @Test
+    fun aDraftEditedElsewhereLosesItsOldBody() = runBlocking {
+        server.respond = { delta(1, graphMail("draft")) }
+        sync(outlookId, Folder.DRAFTS)
+        mails.saveContent(outlookId, MailId("draft"), MailContent("old text"))
+
+        sync(outlookId, Folder.DRAFTS)
+        assertNull(assertNotNull(mails.getMail(outlookId, MailId("draft"))).body)
+    }
+
+    @Test
     fun graphReadsTheWholeFolderWhenItsDateFilterIsCutShort() = runBlocking {
         server.respond = {
             if ("\$filter" in it.query) delta(1, *Array(5000) { i -> graphMail("m$i") })

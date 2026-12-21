@@ -38,11 +38,14 @@ interface MailDao {
     @Upsert
     suspend fun upsert(mails: List<Mail>)
 
-    /** Fetched mail has only headers; what was already downloaded or made for it is kept. */
+    /**
+     * Fetched mail has only headers; what was already downloaded or made for it is kept. Except for
+     * drafts: Outlook keeps a draft's ID when it's edited, so the old content may be out of date.
+     */
     @Transaction
     suspend fun upsertKeepingContent(mails: List<Mail>) = upsert(
         mails.map { mail ->
-            val cached = if (mail.body == null) getMail(mail.userId, mail.id) else null
+            val cached = if (mail.body == null && mail.folder != Folder.DRAFTS) getMail(mail.userId, mail.id) else null
             if (cached == null) mail else mail.copy(
                 body = cached.body,
                 bodyHtml = cached.bodyHtml,
