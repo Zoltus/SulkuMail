@@ -23,21 +23,21 @@ internal class DesktopAuthProvider(
 
 private fun oauthClient(provider: MailProvider) = when (provider) {
     MailProvider.GOOGLE -> OAuthClient(
-        authorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth",
-        tokenUrl = "https://oauth2.googleapis.com/token",
+        authorizeUrl = provider.authorizeUrl,
+        tokenUrl = provider.tokenUrl,
         clientId = config(BuildConfig.GOOGLE_DESKTOP_CLIENT_ID, "sulkumail.google.desktopClientId"),
         clientSecret = config(BuildConfig.GOOGLE_DESKTOP_CLIENT_SECRET, "sulkumail.google.desktopClientSecret"),
-        scopes = listOf("openid", "email", "profile") + provider.scopes,
+        scopes = provider.signInScopes,
         redirectHost = "127.0.0.1",
         // offline + consent: always return a refresh token. select_account: allow adding more accounts.
         extraParams = mapOf("access_type" to "offline", "prompt" to "consent select_account"),
     )
     MailProvider.OUTLOOK -> OAuthClient(
-        authorizeUrl = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
-        tokenUrl = "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        authorizeUrl = provider.authorizeUrl,
+        tokenUrl = provider.tokenUrl,
         clientId = config(BuildConfig.MICROSOFT_CLIENT_ID, "sulkumail.microsoft.clientId"),
         // offline_access: Microsoft's way of asking for a refresh token.
-        scopes = listOf("openid", "email", "profile", "offline_access") + provider.scopes,
+        scopes = provider.signInScopes + "offline_access",
         redirectHost = "localhost",
         extraParams = mapOf("prompt" to "select_account"),
     )
