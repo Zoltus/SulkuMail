@@ -98,7 +98,7 @@ fun NavigationRoot(
                     is Route.MailList -> NavEntry(key) {
                         MailsScreen(
                             route = key,
-                            onOpen = { backStack.navigateTo(Route.MailRoute(it.userId, it.id)) },
+                            onOpen = { backStack.navigateTo(Route.MailRoute(it.userId, it.id, it.folder)) },
                             onEdit = { backStack.navigateTo(Route.CustomFolderEditor(it.id)) },
                         )
                     }

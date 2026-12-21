@@ -32,8 +32,8 @@ interface MailDao {
     @Query("SELECT * FROM mails WHERE userId = :userId AND id = :id ORDER BY body IS NULL LIMIT 1")
     suspend fun getMail(userId: UserId, id: MailId): Mail?
 
-    @Query("SELECT * FROM mails WHERE userId = :userId AND id = :id ORDER BY body IS NULL LIMIT 1")
-    fun observeMail(userId: UserId, id: MailId): Flow<Mail?>
+    @Query("SELECT * FROM mails WHERE userId = :userId AND id = :id AND folder = :folder")
+    fun observeMail(userId: UserId, id: MailId, folder: Folder): Flow<Mail?>
 
     @Upsert
     suspend fun upsert(mails: List<Mail>)

@@ -42,7 +42,7 @@ class MailViewModel(
 ) : ViewModel() {
 
     /** Null until the cache is read, or once the mail is removed. */
-    val mail: StateFlow<Mail?> = mailRepo.observeMail(route.userId, route.mailId)
+    val mail: StateFlow<Mail?> = mailRepo.observeMail(route.userId, route.mailId, route.folder)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val downloadState: StateFlow<SyncState>

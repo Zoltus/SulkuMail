@@ -22,8 +22,11 @@ interface MailRepository {
 
     suspend fun getMail(userId: UserId, id: MailId): Mail?
 
-    /** The cached mail, or null once it's removed. */
-    fun observeMail(userId: UserId, id: MailId): Flow<Mail?>
+    /**
+     * The cached mail as it is in [folder], or null once it's removed from there. A mail moved to spam
+     * can still be cached in the inbox too, and must not be treated as inbox mail when opened from spam.
+     */
+    fun observeMail(userId: UserId, id: MailId, folder: Folder): Flow<Mail?>
 
     /** Stores a downloaded body; the mail opens offline after this. */
     suspend fun saveContent(userId: UserId, id: MailId, content: MailContent)
@@ -59,7 +62,7 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
 
     override suspend fun getMail(userId: UserId, id: MailId): Mail? = mailDao.getMail(userId, id)
 
-    override fun observeMail(userId: UserId, id: MailId): Flow<Mail?> = mailDao.observeMail(userId, id)
+    override fun observeMail(userId: UserId, id: MailId, folder: Folder): Flow<Mail?> = mailDao.observeMail(userId, id, folder)
 
     override suspend fun saveContent(userId: UserId, id: MailId, content: MailContent) =
         mailDao.setContent(userId, id, content.text, content.html, content.attachments)

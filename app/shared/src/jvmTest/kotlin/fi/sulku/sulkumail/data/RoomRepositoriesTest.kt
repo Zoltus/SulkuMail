@@ -1,11 +1,17 @@
 package fi.sulku.sulkumail.data
 
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.local.SulkuMailDatabase
 import fi.sulku.sulkumail.data.local.createDatabase
+import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.RemoteContent
+import fi.sulku.sulkumail.data.model.RemoteContentRules
+import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.SyncWindow
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
@@ -145,6 +151,19 @@ class RoomRepositoriesTest {
     }
 
     @Test
+    fun aMailOpenedFromSpamIsSpamEvenWhenTheInboxStillHasIt() = runBlocking {
+        users.createUser(alice)
+        val mail = message(alice.id)
+        mails.saveMails(alice.id, listOf(mail, mail.copy(folder = Folder.SPAM)))
+
+        val opened = mails.observeMail(alice.id, mail.id, Folder.SPAM).first()!!
+        assertEquals(Folder.SPAM, opened.folder)
+        val rules = RemoteContentRules().allowSender(mail)
+        assertEquals(RemoteContent.None, rules.allowedFor(opened, emptySet()))
+        assertNull(mails.observeMail(alice.id, mail.id, Folder.TRASH).first())
+    }
+
+    @Test
     fun observersReceiveDatabaseChanges() = runBlocking {
         withTimeout(5_000) {
             val accounts = async(start = CoroutineStart.UNDISPATCHED) {
@@ -160,6 +179,21 @@ class RoomRepositoriesTest {
             mails.setRead(alice.id, MailId("message-1"), true)
             assertTrue(messages.await().single().isRead)
         }
+    }
+
+    @Test
+    fun aListCanTakeOnlyTheNewestMails() = runBlocking {
+        users.createUser(alice)
+        mails.saveMails(alice.id, List(5) { message(alice.id).copy(id = MailId("m$it"), receivedAtEpochMillis = it.toLong()) })
+        assertEquals(listOf("m4", "m3"), mails.observeMails(alice.id, Folder.INBOX, limit = 2).first().map { it.id.value })
+    }
+
+    @Test
+    fun removesMoreMailsThanFitInOneQuery() = runBlocking {
+        users.createUser(alice)
+        mails.saveMails(alice.id, listOf(message(alice.id)))
+        mails.removeMails(alice.id, Folder.INBOX, List(40_000) { MailId("other-$it") } + MailId("message-1"))
+        assertTrue(mails.cachedIds(alice.id, Folder.INBOX).isEmpty())
     }
 
     @Test
@@ -199,6 +233,33 @@ class RoomRepositoriesTest {
         } finally {
             Files.list(directory).use { files -> files.forEach { Files.deleteIfExists(it) } }
             Files.deleteIfExists(directory)
+        }
+    }
+
+    @Test
+    fun updatingFromVersion5KeepsAccountsAndMail() = runBlocking {
+        val directory = Files.createTempDirectory("sulkumail-test-")
+        val path = directory.resolve("mail.db").toString()
+        val point = SyncPoint(alice.id, Folder.INBOX, SyncWindow.MONTH, "cursor")
+        try {
+            val current = createDatabase(Room.databaseBuilder<SulkuMailDatabase>(name = path))
+            RoomUserRepository(current.userDao()).createUser(alice)
+            RoomMailRepository(current.mailDao()).run { saveMails(alice.id, listOf(message(alice.id))); saveSyncPoint(point) }
+            current.close()
+            // Version 5 was the same without this column.
+            BundledSQLiteDriver().open(path).apply {
+                execSQL("ALTER TABLE sync_points DROP COLUMN isComplete")
+                execSQL("PRAGMA user_version = 5")
+                close()
+            }
+
+            val updated = createDatabase(Room.databaseBuilder<SulkuMailDatabase>(name = path))
+            assertEquals(alice, RoomUserRepository(updated.userDao()).getUser(alice.id).unstamped())
+            assertEquals(message(alice.id), RoomMailRepository(updated.mailDao()).getMail(alice.id, MailId("message-1")))
+            assertEquals(point, RoomMailRepository(updated.mailDao()).getSyncPoint(alice.id, Folder.INBOX))
+            updated.close()
+        } finally {
+            directory.toFile().deleteRecursively()
         }
     }
 

@@ -20,8 +20,8 @@ sealed interface Route : NavKey {
     @Serializable data class CustomFolderRoute(val id: String) : MailList
     /** Makes a new custom folder, or edits the one with [id]. */
     @Serializable data class CustomFolderEditor(val id: String? = null) : Route
-    /** One mail; IDs are only unique within an account. */
-    @Serializable data class MailRoute(val userId: UserId, val mailId: MailId) : Route
+    /** One mail, opened from [folder]; IDs are only unique within an account. */
+    @Serializable data class MailRoute(val userId: UserId, val mailId: MailId, val folder: Folder) : Route
 }
 
 /** Opens [route], unless it's already the current screen, so repeated clicks don't stack copies. */
