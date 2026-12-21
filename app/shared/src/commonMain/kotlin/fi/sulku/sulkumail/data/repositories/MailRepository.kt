@@ -86,10 +86,15 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
     override suspend fun removeMail(userId: UserId, id: MailId) = mailDao.delete(userId, id)
 
     override suspend fun removeMails(userId: UserId, folder: Folder, ids: Collection<MailId>) {
-        if (ids.isNotEmpty()) mailDao.deleteAll(userId, folder, ids.toList())
+        ids.chunked(MAX_IDS_PER_QUERY).forEach { mailDao.deleteAll(userId, folder, it) }
     }
 
     override suspend fun getSyncPoint(userId: UserId, folder: Folder): SyncPoint? = mailDao.getSyncPoint(userId, folder)
 
     override suspend fun saveSyncPoint(point: SyncPoint) = mailDao.upsertSyncPoint(point)
+
+    private companion object {
+        /** SQLite takes at most 32,766 values in one query. */
+        const val MAX_IDS_PER_QUERY = 10_000
+    }
 }
