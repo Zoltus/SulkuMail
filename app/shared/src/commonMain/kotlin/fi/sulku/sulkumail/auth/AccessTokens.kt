@@ -88,7 +88,6 @@ abstract class OAuthAccessTokens(
     suspend fun save(user: User, refreshToken: String?) = lock.withLock {
         cache.remove(user.id)
         refreshTokens.put(key(user.id), refreshToken ?: error("Sign-in returned no refresh token. Try again."))
-        lock.withLock { cache.remove(user.id) }
     }
 
     suspend fun forget(user: User) = lock.withLock {
