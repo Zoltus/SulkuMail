@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,7 +87,8 @@ private fun AiSettingsSection(modifier: Modifier = Modifier, viewModel: AiSettin
     // Edited here and only stored on Save; keyed by the stored value so it shows once loaded.
     var baseUrl by rememberSaveable(saved) { mutableStateOf(saved.baseUrl) }
     var model by rememberSaveable(saved) { mutableStateOf(saved.model) }
-    val apiKey = key(saved) { rememberTextFieldState(saved.apiKey) }
+    // Not saveable: that would copy the key unencrypted into Android's saved screen state.
+    val apiKey = remember(saved) { TextFieldState(saved.apiKey) }
     var instructions by rememberSaveable(saved) { mutableStateOf(saved.summaryInstructions) }
     val edited = AiSettings(baseUrl, model, apiKey.text.toString(), instructions)
 
