@@ -59,16 +59,18 @@ class MailSyncRepository(
             mails.saveMails(user.id, changes.mails)
             mails.removeMails(user.id, folder, changes.removedIds)
             mails.saveSyncPoint(last.copy(cursor = changes.cursor))
-            if (last.window == user.syncWindow) return@remote
+            if (last.window == user.syncWindow && last.isComplete) return@remote
         }
 
-        // The first fetch, a changed window, or a cursor the provider has forgotten. In the last
-        // case cached mail may have changed unnoticed, so it's downloaded again too.
+        // The first fetch, one that was cut short, a changed window, or a cursor the provider has
+        // forgotten. Without changes, cached mail may be out of date, so it's downloaded again too.
         val forgotten = last != null && changes == null
-        val upToDateIds = if (forgotten) emptySet() else mails.cachedIds(user.id, folder)
-        val contents = api.fetchFolder(accessToken, user.id, folder, since, upToDateIds) {
-            mails.saveMails(user.id, it)
-        }
+        val upToDateIds = if (changes == null) emptySet() else mails.cachedIds(user.id, folder)
+        val contents = api.fetchFolder(
+            accessToken, user.id, folder, since, upToDateIds,
+            started = { if (!forgotten) mails.saveSyncPoint(SyncPoint(user.id, folder, user.syncWindow, it, isComplete = false)) },
+            save = { mails.saveMails(user.id, it) },
+        )
         mails.removeMails(user.id, folder, mails.cachedIds(user.id, folder) - contents.ids)
         mails.saveSyncPoint(SyncPoint(user.id, folder, user.syncWindow, contents.cursor))
     }

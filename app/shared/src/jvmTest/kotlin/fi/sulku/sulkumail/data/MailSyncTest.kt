@@ -120,6 +120,26 @@ class MailSyncTest {
     }
 
     @Test
+    fun aFirstSyncCutShortContinuesAndCatchesUp() = runBlocking {
+        val ids = (1..11).map { "m%02d".format(it) } // One more than is downloaded at once.
+        labels += ids.associateWith { setOf("INBOX", "UNREAD") }
+        server.respond = { if (it.path.endsWith("/m11")) 500 to "{}" else gmailMailbox(it) }
+        assertFailsWith<MailApiException> { sync(gmailId) }
+        assertEquals(10, cached(gmailId).size)
+        downloaded()
+
+        labels += "m01" to setOf("INBOX") // Read elsewhere before trying again.
+        history = """{"historyId":"200","history":[{"id":"1","labelsRemoved":[{"message":{"id":"m01"}}]}]}"""
+        server.respond = ::gmailMailbox
+        sync(gmailId)
+        assertEquals(listOf("m01", "m11"), downloaded())
+        assertEquals(ids.associateWith { it == "m01" }, cached(gmailId).mapValues { it.value.isRead }.toSortedMap())
+
+        sync(gmailId)
+        assertFalse(server.requests.any { it.path.endsWith("/messages") }) // Complete now: only changes are asked for.
+    }
+
+    @Test
     fun forgottenGmailHistoryDownloadsTheFolderAgain() = runBlocking {
         server.respond = ::gmailMailbox
         labels += mapOf("a" to setOf("INBOX", "UNREAD"), "b" to setOf("INBOX"))

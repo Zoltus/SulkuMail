@@ -21,6 +21,9 @@ interface MailApi {
      * Downloads [folder]'s mail received since [since] (null: all of it), headers and preview only,
      * handing it to [save] in batches as it arrives so a long first fetch fills the list gradually.
      * Mail in [cachedIds] is skipped where that saves requests.
+     *
+     * [started] gets a cursor from before the download, if the provider has one. With it, a download
+     * that's cut short can continue later, after [fetchChanges] has updated the mail already saved.
      */
     suspend fun fetchFolder(
         accessToken: String,
@@ -28,6 +31,7 @@ interface MailApi {
         folder: Folder,
         since: Instant?,
         cachedIds: Set<MailId>,
+        started: suspend (cursor: String) -> Unit,
         save: suspend (List<Mail>) -> Unit,
     ): FolderContents
 

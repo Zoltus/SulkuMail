@@ -41,13 +41,17 @@ import kotlin.time.Instant
 @Single
 class GraphApi(private val http: HttpClient) : MailApi {
 
-    /** Pages through the folder; headers and preview come with the list, so nothing is skipped. */
+    /**
+     * Pages through the folder; headers and preview come with the list, so nothing is skipped. The
+     * cursor comes only at the end, so a download that's cut short starts over.
+     */
     override suspend fun fetchFolder(
         accessToken: String,
         userId: UserId,
         folder: Folder,
         since: Instant?,
         cachedIds: Set<MailId>,
+        started: suspend (cursor: String) -> Unit,
         save: suspend (List<Mail>) -> Unit,
     ): FolderContents {
         val serverIds = linkedSetOf<MailId>()

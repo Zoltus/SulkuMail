@@ -45,7 +45,7 @@ interface MailRepository {
 
     suspend fun removeMails(userId: UserId, folder: Folder, ids: Collection<MailId>)
 
-    /** Null until [folder] has been fully downloaded once. */
+    /** Null until [folder] has been downloaded, at least partly: see [SyncPoint.isComplete]. */
     suspend fun getSyncPoint(userId: UserId, folder: Folder): SyncPoint?
 
     suspend fun saveSyncPoint(point: SyncPoint)

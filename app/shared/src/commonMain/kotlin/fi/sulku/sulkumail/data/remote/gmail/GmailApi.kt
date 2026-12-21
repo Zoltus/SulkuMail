@@ -46,10 +46,12 @@ class GmailApi(private val http: HttpClient) : MailApi {
         folder: Folder,
         since: Instant?,
         cachedIds: Set<MailId>,
+        started: suspend (cursor: String) -> Unit,
         save: suspend (List<Mail>) -> Unit,
     ): FolderContents {
         // Read first, so changes made during the download are included in the next fetchChanges.
-        val profile: GmailProfile = http.get("$BASE/profile") { bearerAuth(accessToken) }.body()
+        val profile: GmailProfile = http.fetch("$BASE/profile") { bearerAuth(accessToken) }
+        started(profile.historyId)
         val serverIds = listIds(accessToken, folder, since)
         (serverIds - cachedIds).chunked(PARALLEL).forEach { ids ->
             save(getHeaders(accessToken, ids).map { it.toMail(userId, folder) })

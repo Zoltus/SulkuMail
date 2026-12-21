@@ -6,7 +6,10 @@ import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.SyncPoint
@@ -15,7 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.serialization.json.Json
 
-@Database(entities = [User::class, Mail::class, SyncPoint::class], version = 5, exportSchema = false)
+@Database(entities = [User::class, Mail::class, SyncPoint::class], version = 6, exportSchema = false)
 @TypeConverters(Converters::class)
 @ConstructedBy(SulkuMailDatabaseConstructor::class)
 abstract class SulkuMailDatabase : RoomDatabase() {
@@ -46,6 +49,12 @@ class Converters {
 fun createDatabase(builder: RoomDatabase.Builder<SulkuMailDatabase>): SulkuMailDatabase = builder
     .setDriver(BundledSQLiteDriver())
     .setQueryCoroutineContext(Dispatchers.IO)
-    // No migrations while the app is in development: a new version starts empty, accounts included.
+    .addMigrations(addSyncPointIsComplete)
+    // While the app is in development, a version without a migration starts empty, accounts included.
     .fallbackToDestructiveMigration(dropAllTables = true)
     .build()
+
+private val addSyncPointIsComplete = object : Migration(5, 6) {
+    override fun migrate(connection: SQLiteConnection) =
+        connection.execSQL("ALTER TABLE sync_points ADD COLUMN isComplete INTEGER NOT NULL DEFAULT 1")
+}

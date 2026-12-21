@@ -1,5 +1,6 @@
 package fi.sulku.sulkumail.data.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 
@@ -23,4 +24,6 @@ data class SyncPoint(
     val window: SyncWindow,
     /** The provider's own marker: a Gmail history ID or a Graph delta link. */
     val cursor: String,
+    /** False while the folder's first download is unfinished: some mail is still missing. */
+    @ColumnInfo(defaultValue = "1") val isComplete: Boolean = true,
 )
