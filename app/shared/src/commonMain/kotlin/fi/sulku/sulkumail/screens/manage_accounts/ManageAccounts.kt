@@ -147,14 +147,14 @@ fun MailRowCard(
     secondatyText: String = "Google Account",
     icon: ImageVector = FeatherIcons.Mail,
     iconDesc: String = "Account Icon",
-    onClick: () -> Unit = { },
+    onClick: (() -> Unit)? = null,
     onSettings: (() -> Unit)? = null, // Adds a settings button if not null
     onDelete: (() -> Unit)? = null // Adds delete button if not null
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -214,7 +214,6 @@ fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
                 secondatyText = user.email,
                 icon = FeatherIcons.Mail,
                 iconDesc = "Account Icon",
-                onClick = { viewModel.selectUser(user) },
                 onSettings = { settingsFor = user.id },
                 onDelete = { viewModel.removeUser(user) }
             )

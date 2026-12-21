@@ -75,7 +75,6 @@ kotlin {
 
             // Networking
             implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.logging)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
 
@@ -96,8 +95,6 @@ kotlin {
             implementation(libs.koin.compose)
             implementation(libs.koin.compose.viewmodel)
             implementation(libs.ksafe)
-            implementation(libs.ksafe.biometrics)
-            implementation(libs.ksafe.compose)
 
             // Icons
             implementation(libs.feather.icons)
