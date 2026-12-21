@@ -151,7 +151,8 @@ class MailContentTest {
     @Test
     fun filesThatCanRunProgramsAreRisky() {
         fun isRisky(name: String) = Attachment("id", name, "", 0).isRisky
-        listOf("invoice.pdf.exe", "photo.SCR", "report.docm", "sign in.html", "run.bat. ").forEach { assertTrue(isRisky(it), it) }
+        listOf("invoice.pdf.exe", "photo.SCR", "report.docm", "sign in.html", "run.bat. ", "prices.xll", "notes.one", "office.rdp")
+            .forEach { assertTrue(isRisky(it), it) }
         listOf("invoice.pdf", "photo.jpg", "report.docx", "exe", "notes").forEach { assertFalse(isRisky(it), it) }
     }
 

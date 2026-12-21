@@ -29,10 +29,14 @@ private val riskyTypes = setOf(
     // Windows programs, scripts, shortcuts and disk images
     "exe", "com", "scr", "pif", "cpl", "msi", "msix", "appx", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf",
     "hta", "chm", "reg", "lnk", "url", "iso", "img", "vhd", "vhdx",
+    "msp", "mst", "msc", "msixbundle", "appxbundle", "appinstaller", "application", "psm1", "wsh", "ws", "vb", "inf", "scf",
+    // Remote desktop connections, and searches that open a folder on someone else's server
+    "rdp", "library-ms", "search-ms",
     // Other systems, and Java
-    "jar", "apk", "dmg", "pkg", "command", "sh", "run", "desktop", "deb", "rpm",
-    // Office files with macros, and web pages
-    "docm", "dotm", "xlsm", "xltm", "xlam", "xlsb", "pptm", "html", "htm", "xhtml", "svg",
+    "jar", "jnlp", "apk", "dmg", "pkg", "command", "sh", "run", "desktop", "appimage", "deb", "rpm",
+    // Office files with macros, add-ins or embedded files, and web pages
+    "docm", "dotm", "xlsm", "xltm", "xlam", "xlsb", "xll", "pptm", "potm", "ppam", "ppsm", "one", "iqy", "slk",
+    "html", "htm", "xhtml", "shtml", "mht", "mhtml", "svg",
 )
 
 private val spaces = Regex("""[ \u00A0\u2000-\u200A\u3000]+""")
