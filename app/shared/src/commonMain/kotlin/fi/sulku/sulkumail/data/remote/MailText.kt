@@ -72,19 +72,13 @@ private val namedEntities = mapOf(
     "lsquo" to "‘", "rsquo" to "’", "ldquo" to "“", "rdquo" to "”", "zwnj" to "", "shy" to "",
 )
 
-/**
- * Decodes a mail part's bytes. Besides UTF-8 (the default), older mail still comes in
- * Latin-1 or Windows-1252, the only other charsets common enough to handle.
- */
-internal fun decodeText(bytes: ByteArray, charset: String?): String = when (charset?.lowercase()) {
-    "iso-8859-1", "latin1", "us-ascii", "ascii" ->
-        CharArray(bytes.size) { (bytes[it].toInt() and 0xFF).toChar() }.concatToString()
-    "windows-1252", "cp1252" -> CharArray(bytes.size) {
-        val b = bytes[it].toInt() and 0xFF
-        if (b in 0x80..0x9F) cp1252High[b - 0x80] else b.toChar()
-    }.concatToString()
-    else -> bytes.decodeToString()
-}
+/** Decodes a mail part's bytes. UTF-8 is the default, also for charsets the system doesn't know. */
+internal fun decodeText(bytes: ByteArray, charset: String?): String = when (val name = charset?.lowercase()) {
+    null, "utf-8", "utf8" -> bytes.decodeToString()
+    // Mail that says ASCII but isn't is usually Latin-1.
+    "us-ascii", "ascii" -> decodeCharset(bytes, "iso-8859-1")
+    else -> decodeCharset(bytes, name)
+} ?: bytes.decodeToString()
 
-/** Windows-1252 0x80..0x9F, where it differs from Latin-1 (smart quotes, dashes, euro). */
-private const val cp1252High = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F\u0090‘’“”•–—˜™š›œ\u009DžŸ"
+/** Decodes with the system's own charsets, e.g. `iso-8859-15`; null when it doesn't know [charset]. */
+internal expect fun decodeCharset(bytes: ByteArray, charset: String): String?

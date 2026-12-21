@@ -74,6 +74,9 @@ class MailContentTest {
         assertEquals("“hé”", decodeText(bytes, "windows-1252"))
         assertEquals("\u0093hé\u0094", decodeText(bytes, "ISO-8859-1"))
         assertEquals("hé", decodeText("hé".encodeToByteArray(), null))
+        assertEquals("ä€", decodeText(byteArrayOf(0xE4.toByte(), 0xA4.toByte()), "ISO-8859-15"))
+        assertEquals("Привет", decodeText(byteArrayOf(-16, -46, -55, -41, -59, -44), "koi8-r"))
+        assertEquals("hé", decodeText("hé".encodeToByteArray(), "no such charset"))
     }
 
     @Test
