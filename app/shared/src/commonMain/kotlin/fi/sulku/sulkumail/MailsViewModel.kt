@@ -102,12 +102,7 @@ class MailsViewModel(
         val user = shown.value.find { it.user.id == mail.userId }?.user ?: return
         viewModelScope.launch {
             changeError.value = null
-            try {
-                mailSync.setStarred(user, mail.id, isStarred)
-            } catch (e: Exception) {
-                ensureActive()
-                changeError.value = e.message ?: "Starring the mail failed"
-            }
+            changeError.value = errorMessageOf("Starring the mail failed") { mailSync.setStarred(user, mail.id, isStarred) }
         }
     }
 
@@ -123,14 +118,8 @@ class MailsViewModel(
             syncState.value = SyncState.Syncing
             val errors = folders.map { (user, folder) ->
                 async {
-                    try {
-                        mailSync.sync(user, folder)
-                        null
-                    } catch (e: Exception) {
-                        ensureActive() // Cancelled: rethrow instead of showing an error.
-                        val message = e.message ?: "Fetching mail failed"
-                        if (folders.size == 1) message else "${user.email}, ${folder.label}: $message"
-                    }
+                    errorMessageOf("Fetching mail failed") { mailSync.sync(user, folder) }
+                        ?.let { if (folders.size == 1) it else "${user.email}, ${folder.label}: $it" }
                 }
             }.awaitAll().filterNotNull()
             syncState.value = if (errors.isEmpty()) SyncState.Idle else SyncState.Error(errors.joinToString("\n"))

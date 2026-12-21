@@ -111,12 +111,7 @@ class MailViewModel(
         viewModelScope.launch {
             val user = userRepo.getUser(route.userId) ?: return@launch
             changeError.value = null
-            try {
-                action(user)
-            } catch (e: Exception) {
-                ensureActive() // Cancelled: rethrow instead of showing an error.
-                changeError.value = e.message ?: "Changing the mail failed"
-            }
+            changeError.value = errorMessageOf("Changing the mail failed") { action(user) }
         }
     }
 
@@ -125,11 +120,7 @@ class MailViewModel(
         viewModelScope.launch {
             val user = userRepo.getUser(route.userId) ?: return@launch
             if (mailRepo.getMail(route.userId, route.mailId)?.isRead != false) return@launch
-            try {
-                mailSync.setRead(user, route.mailId, true)
-            } catch (_: Exception) {
-                ensureActive()
-            }
+            errorMessageOf("") { mailSync.setRead(user, route.mailId, true) }
         }
     }
 
@@ -140,13 +131,8 @@ class MailViewModel(
             val user = userRepo.getUser(route.userId) ?: return@launch
             if (mailRepo.getMail(route.userId, route.mailId)?.body != null) return@launch
             downloadState.value = SyncState.Syncing
-            downloadState.value = try {
-                mailSync.downloadContent(user, route.mailId)
-                SyncState.Idle
-            } catch (e: Exception) {
-                ensureActive() // Cancelled: rethrow instead of showing an error.
-                SyncState.Error(e.message ?: "Downloading the mail failed")
-            }
+            val error = errorMessageOf("Downloading the mail failed") { mailSync.downloadContent(user, route.mailId) }
+            downloadState.value = error?.let(SyncState::Error) ?: SyncState.Idle
         }
     }
 
