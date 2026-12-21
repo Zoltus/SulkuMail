@@ -38,6 +38,7 @@ import fi.sulku.sulkumail.RemoteContentViewModel
 import fi.sulku.sulkumail.data.model.AiSettings
 import fi.sulku.sulkumail.data.model.DEFAULT_SUMMARY_INSTRUCTIONS
 import fi.sulku.sulkumail.data.model.RemoteContentRules
+import fi.sulku.sulkumail.data.model.isUnencryptedServer
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -104,6 +105,14 @@ private fun AiSettingsSection(modifier: Modifier = Modifier, viewModel: AiSettin
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         )
+        if (isUnencryptedServer(baseUrl)) {
+            Text(
+                "This connection isn't encrypted: others on the network can read your mail and API key. " +
+                    "Use an https address, or only a network you trust.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(), label = { Text("Model") }, singleLine = true)
         OutlinedSecureTextField(apiKey, Modifier.fillMaxWidth(), label = { Text("API key (optional)") })
         OutlinedTextField(
