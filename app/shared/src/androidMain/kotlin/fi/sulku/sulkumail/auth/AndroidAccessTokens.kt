@@ -27,6 +27,11 @@ internal class AndroidAccessTokens(
         browser.forget(user)
         if (user.provider == MailProvider.OUTLOOK) outlook.signOut(user)
     }
+
+    override suspend fun forgetAll() {
+        browser.forgetAll()
+        outlook.signOutAll()
+    }
 }
 
 /** Refresh tokens of [AndroidGoogleBrowserAuthProvider] sign-ins. Android clients have no secret. */

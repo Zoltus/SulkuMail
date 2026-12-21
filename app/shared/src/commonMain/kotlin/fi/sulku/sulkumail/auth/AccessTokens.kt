@@ -23,6 +23,9 @@ interface AccessTokens {
 
     /** Forgets the account's credentials on this device, e.g. when it's removed. */
     suspend fun forget(user: User)
+
+    /** Forgets every account's credentials. */
+    suspend fun forgetAll()
 }
 
 /** An OAuth token endpoint response: sign-in (code exchange) and refresh share it. */
@@ -52,6 +55,7 @@ abstract class OAuthAccessTokens(
     private val http: HttpClient,
     private val refreshTokens: KSafe,
 ) {
+    /** Changes wait for a running refresh, which could otherwise store its own token after them. */
     private val lock = Mutex()
     private val cache = mutableMapOf<UserId, Pair<String, Instant>>()
 
@@ -78,14 +82,20 @@ abstract class OAuthAccessTokens(
     }
 
     /** Keeps a fresh sign-in's refresh token. The first [get] exchanges it for an access token. */
-    suspend fun save(user: User, refreshToken: String?) {
+    suspend fun save(user: User, refreshToken: String?) = lock.withLock {
+        cache.remove(user.id)
         refreshTokens.put(key(user.id), refreshToken ?: error("Sign-in returned no refresh token. Try again."))
         lock.withLock { cache.remove(user.id) }
     }
 
-    suspend fun forget(user: User) {
-        lock.withLock { cache.remove(user.id) }
+    suspend fun forget(user: User) = lock.withLock {
+        cache.remove(user.id)
         refreshTokens.delete(key(user.id))
+    }
+
+    suspend fun forgetAll() = lock.withLock {
+        cache.clear()
+        refreshTokens.clearAll()
     }
 
     private fun key(id: UserId) = "refresh_token:${id.value}"

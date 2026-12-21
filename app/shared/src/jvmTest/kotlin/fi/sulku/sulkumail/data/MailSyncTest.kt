@@ -38,6 +38,7 @@ class MailSyncTest {
     private val tokens = object : AccessTokens {
         override suspend fun get(user: User) = "token"
         override suspend fun forget(user: User) = Unit
+        override suspend fun forgetAll() = Unit
     }
     private val database = createDatabase(Room.inMemoryDatabaseBuilder<SulkuMailDatabase>())
     private val users = RoomUserRepository(database.userDao())

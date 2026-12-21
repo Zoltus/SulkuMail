@@ -19,6 +19,7 @@ fun MainViewController() = ComposeUIViewController(
                     object : AccessTokens {
                         override suspend fun get(user: User): String = error("Signing in isn't supported on iOS yet")
                         override suspend fun forget(user: User) {}
+                        override suspend fun forgetAll() {}
                     }
                 }
             })

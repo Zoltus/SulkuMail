@@ -63,14 +63,24 @@ internal class AndroidOutlookAuthProvider(private val context: Context) : AuthPr
     /** Removes the account from MSAL's cache. */
     suspend fun signOut(user: User) {
         val app = app()
-        val account = findAccount(app, user) ?: return
+        findAccount(app, user)?.let { remove(app, it) }
+    }
+
+    /** Empties MSAL's cache. */
+    suspend fun signOutAll() {
+        val app = app()
+        accounts(app).forEach { remove(app, it) }
+    }
+
+    private suspend fun remove(app: IMultipleAccountPublicClientApplication, account: IAccount) =
         suspendCancellableCoroutine { cont ->
             app.removeAccount(account, object : IMultipleAccountPublicClientApplication.RemoveAccountCallback {
                 override fun onRemoved() = cont.resume(Unit)
-                override fun onError(exception: MsalException) = cont.resume(Unit)
+                override fun onError(exception: MsalException) = cont.resumeWithException(
+                    IllegalStateException(exception.message ?: "Signing out of Microsoft failed", exception)
+                )
             })
         }
-    }
 
     // Creating the MSAL app reads and writes files, so it can't run on the main thread.
     private suspend fun app() = withContext(Dispatchers.IO) { msal }
@@ -78,15 +88,18 @@ internal class AndroidOutlookAuthProvider(private val context: Context) : AuthPr
     // Same ID token claims as desktop, so an account gets the same ID on every platform.
     private fun IAccount.toUser(): User? = idToken?.let { userFromIdToken(provider, it) }
 
-    private suspend fun findAccount(app: IMultipleAccountPublicClientApplication, user: User): IAccount? {
-        val accounts = suspendCancellableCoroutine { cont ->
+    private suspend fun findAccount(app: IMultipleAccountPublicClientApplication, user: User): IAccount? =
+        accounts(app).find { it.toUser()?.id == user.id }
+
+    private suspend fun accounts(app: IMultipleAccountPublicClientApplication): List<IAccount> =
+        suspendCancellableCoroutine { cont ->
             app.getAccounts(object : IPublicClientApplication.LoadAccountsCallback {
                 override fun onTaskCompleted(result: List<IAccount>?) = cont.resume(result.orEmpty())
-                override fun onError(exception: MsalException) = cont.resume(emptyList())
+                override fun onError(exception: MsalException) = cont.resumeWithException(
+                    IllegalStateException(exception.message ?: "Reading the Microsoft accounts failed", exception)
+                )
             })
         }
-        return accounts.find { it.toUser()?.id == user.id }
-    }
 
     /** Throws [MsalUiRequiredException] as-is, so the caller can fall back to the sign-in UI. */
     private suspend fun acquireSilent(app: IMultipleAccountPublicClientApplication, account: IAccount): IAuthenticationResult =

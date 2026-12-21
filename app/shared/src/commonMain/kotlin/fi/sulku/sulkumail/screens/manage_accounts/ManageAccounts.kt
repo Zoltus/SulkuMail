@@ -220,6 +220,16 @@ fun UsersList(viewModel: AccountsViewModel = koinViewModel()) {
         }
     }
 
+    val removeError by viewModel.removeError.collectAsStateWithLifecycle()
+    removeError?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissRemoveError,
+            title = { Text("Couldn't remove the account") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = viewModel::dismissRemoveError) { Text("OK") } },
+        )
+    }
+
     accounts.find { it.id == settingsFor }?.let { user ->
         SyncWindowDialog(
             current = user.syncWindow,

@@ -9,6 +9,7 @@ import fi.sulku.sulkumail.data.repositories.UserRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
@@ -23,22 +24,34 @@ class AccountsViewModel(
     val users: StateFlow<List<User>> = userRepo.observeUsers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val selectedUser: StateFlow<User?>
-        field = MutableStateFlow(null)
+    /** Why the last account couldn't be removed; cleared by [dismissRemoveError]. */
+    val removeError: StateFlow<String?>
+        field = MutableStateFlow<String?>(null)
 
-    fun selectUser(user: User) {
-        selectedUser.value = user
+    init {
+        // A new database version starts without accounts, which leaves their tokens behind.
+        viewModelScope.launch {
+            // If it fails, it's tried again at the next start.
+            errorMessageOf("") { if (userRepo.observeUsers().first().isEmpty()) accessTokens.forgetAll() }
+        }
     }
 
     fun setSyncWindow(user: User, window: SyncWindow) {
         viewModelScope.launch { userRepo.setSyncWindow(user.id, window) }
     }
 
+    /** The account goes last: if its tokens can't be forgotten, it stays and removing it can be tried again. */
     fun removeUser(user: User) {
-        if (selectedUser.value?.id == user.id) selectedUser.value = null
         viewModelScope.launch {
-            userRepo.removeUser(user.id)
-            accessTokens.forget(user)
+            removeError.value = null
+            removeError.value = errorMessageOf("Removing the account failed") {
+                accessTokens.forget(user)
+                userRepo.removeUser(user.id)
+            }
         }
+    }
+
+    fun dismissRemoveError() {
+        removeError.value = null
     }
 }

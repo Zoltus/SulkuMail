@@ -6,7 +6,6 @@ import fi.sulku.sulkumail.auth.AuthProvider
 import fi.sulku.sulkumail.auth.AuthProviders
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.repositories.UserRepository
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,13 +31,10 @@ class AuthViewModel(
         if (uiState.value is AuthUiState.SigningIn) return
         uiState.value = AuthUiState.SigningIn(option.provider)
         signIn = viewModelScope.launch {
-            uiState.value = try {
+            val error = errorMessageOf("Sign-in failed") {
                 option.signIn()?.let { userRepo.createUser(it) } // null: user cancelled
-                AuthUiState.Idle
-            } catch (e: Exception) {
-                ensureActive() // Cancelled (cancelSignIn): rethrow instead of showing an error.
-                AuthUiState.Error(e.message ?: "Sign-in failed")
             }
+            uiState.value = error?.let(AuthUiState::Error) ?: AuthUiState.Idle
         }
     }
 
