@@ -7,6 +7,9 @@ import fi.sulku.sulkumail.data.local.createDatabase
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFileAttributeView
+import java.nio.file.attribute.PosixFilePermissions
 
 internal actual fun databaseModule(): Module = module {
     single {
@@ -14,6 +17,9 @@ internal actual fun databaseModule(): Module = module {
         check(directory.isDirectory || directory.mkdirs()) {
             "Could not create database directory: $directory"
         }
+        // Keeps other users of a Linux or macOS computer out. Windows has no such view, and its user folders are private.
+        Files.getFileAttributeView(directory.toPath(), PosixFileAttributeView::class.java)
+            ?.setPermissions(PosixFilePermissions.fromString("rwx------"))
         createDatabase(Room.databaseBuilder<SulkuMailDatabase>(
             name = File(directory, "sulkumail.db").absolutePath,
         ))
