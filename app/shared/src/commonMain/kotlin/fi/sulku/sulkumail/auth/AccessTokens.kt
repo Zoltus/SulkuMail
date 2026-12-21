@@ -7,6 +7,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.forms.submitForm
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.parameters
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -71,6 +72,8 @@ abstract class OAuthAccessTokens(
         val tokens = try {
             refresh(endpoint(user.provider), refreshToken)
         } catch (e: ClientRequestException) {
+            // Other errors, like too many requests, don't mean the sign-in is lost.
+            if (e.response.status != HttpStatusCode.BadRequest && e.response.status != HttpStatusCode.Unauthorized) throw e
             // invalid_grant: the refresh token was revoked or expired.
             throw IllegalStateException("Sign in to ${user.email} again", e)
         }

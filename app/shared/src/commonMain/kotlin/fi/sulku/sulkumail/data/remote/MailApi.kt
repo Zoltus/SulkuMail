@@ -5,14 +5,25 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.get
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** A provider's mail API: [gmail.GmailApi] or [graph.GraphApi]. */
@@ -89,15 +100,41 @@ internal suspend fun <T> nullOn(vararg statuses: HttpStatusCode, request: suspen
     if (e.response.status in statuses) null else throw e
 }
 
+/** Reads from a mail service. When it's busy, tries again after a pause. */
+internal suspend inline fun <reified T> HttpClient.fetch(url: String, noinline request: HttpRequestBuilder.() -> Unit): T =
+    retryWhenBusy { get(url, request) }.body()
+
+internal suspend fun retryWhenBusy(request: suspend () -> HttpResponse): HttpResponse {
+    repeat(MAX_RETRIES) { retry ->
+        try {
+            return request()
+        } catch (e: ResponseException) {
+            if (!e.isRateLimit() && e.response.status != HttpStatusCode.ServiceUnavailable) throw e
+            val asked = e.response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()?.seconds ?: Duration.ZERO
+            // The random part keeps requests that failed together from all coming back at once.
+            delay(maxOf(asked, (1 shl retry).seconds).coerceAtMost(30.seconds) + Random.nextInt(500).milliseconds)
+        }
+    }
+    return request()
+}
+
+private const val MAX_RETRIES = 3
+
+/** Gmail answers either 429 or a 403 whose reason is `rateLimitExceeded` or `userRateLimitExceeded`. */
+private suspend fun ResponseException.isRateLimit(): Boolean = when (response.status) {
+    HttpStatusCode.TooManyRequests -> true
+    HttpStatusCode.Forbidden -> response.bodyAsText().contains("rateLimitExceeded", ignoreCase = true)
+    else -> false
+}
+
 /** A mail request failed. [message] is meant for the user. */
 class MailApiException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
-internal fun ResponseException.toMailApiException() = MailApiException(
-    message = when (val status = response.status.value) {
+internal suspend fun ResponseException.toMailApiException() = MailApiException(
+    message = if (isRateLimit()) "Too many requests. Try again in a moment." else when (val status = response.status.value) {
         401 -> "Your session has expired. Remove the account and add it again."
         403 -> "Mail access was not granted. Add the account again and allow access to your mail."
         404 -> "This mail is no longer on the server."
-        429 -> "Too many requests. Try again in a moment."
         in 500..599 -> "The mail service is having problems ($status). Try again later."
         else -> "Mail request failed ($status)"
     },

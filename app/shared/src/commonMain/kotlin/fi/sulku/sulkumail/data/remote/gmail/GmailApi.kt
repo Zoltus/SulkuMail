@@ -15,6 +15,7 @@ import fi.sulku.sulkumail.data.remote.allowSlowDownload
 import fi.sulku.sulkumail.data.remote.canShowInline
 import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
 import fi.sulku.sulkumail.data.remote.decodeText
+import fi.sulku.sulkumail.data.remote.fetch
 import fi.sulku.sulkumail.data.remote.htmlToText
 import fi.sulku.sulkumail.data.remote.inlineImageIds
 import fi.sulku.sulkumail.data.remote.mapNotNullParallel
@@ -22,9 +23,7 @@ import fi.sulku.sulkumail.data.remote.nullOn
 import fi.sulku.sulkumail.data.remote.receivedSince
 import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
-import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -76,12 +75,12 @@ class GmailApi(private val http: HttpClient) : MailApi {
         do {
             // Not found: history is kept for about a week.
             val page: GmailHistoryPage = nullOn(HttpStatusCode.NotFound) {
-                http.get("$BASE/history") {
+                http.fetch("$BASE/history") {
                     bearerAuth(accessToken)
                     parameter("startHistoryId", cursor)
                     parameter("maxResults", 500)
                     pageToken?.let { parameter("pageToken", it) }
-                }.body()
+                }
             } ?: return null
             page.history.flatMap { it.changes }.mapTo(changedIds) { MailId(it.message.id) }
             historyId = page.historyId
@@ -100,7 +99,7 @@ class GmailApi(private val http: HttpClient) : MailApi {
         val ids = linkedSetOf<MailId>()
         var pageToken: String? = null
         do {
-            val page: GmailMessageList = http.get("$BASE/messages") {
+            val page: GmailMessageList = http.fetch("$BASE/messages") {
                 bearerAuth(accessToken)
                 parameter("labelIds", folder.gmailLabel)
                 // Otherwise Gmail leaves spam and trash out of every listing.
@@ -108,7 +107,7 @@ class GmailApi(private val http: HttpClient) : MailApi {
                 since?.let { parameter("q", "after:${it.epochSeconds}") }
                 parameter("maxResults", 500)
                 pageToken?.let { parameter("pageToken", it) }
-            }.body()
+            }
             page.messages.mapTo(ids) { MailId(it.id) }
             pageToken = page.nextPageToken
         } while (pageToken != null)
@@ -120,20 +119,20 @@ class GmailApi(private val http: HttpClient) : MailApi {
 
     /** Labels, snippet and the headers the list shows; null if the message was deleted meanwhile. */
     private suspend fun getHeaders(accessToken: String, id: MailId): GmailMessage? = nullOn(HttpStatusCode.NotFound) {
-        http.get("$BASE/messages/${id.value}") {
+        http.fetch("$BASE/messages/${id.value}") {
             bearerAuth(accessToken)
             parameter("format", "metadata")
             HEADERS.forEach { parameter("metadataHeaders", it) }
-        }.body()
+        }
     }
 
     /** The whole MIME tree in one request, then the images its HTML shows. Other files stay on the server. */
     override suspend fun fetchContent(accessToken: String, id: MailId): MailContent {
-        val message: GmailMessage = http.get("$BASE/messages/${id.value}") {
+        val message: GmailMessage = http.fetch("$BASE/messages/${id.value}") {
             bearerAuth(accessToken)
             parameter("format", "full")
             parameter("fields", "id,payload") // not the labels and headers again
-        }.body()
+        }
         val payload = message.payload ?: return MailContent("")
         val content = payload.toContent()
         val images = payload.inlineImages(content.html).entries.mapNotNullParallel(PARALLEL) { (contentId, image) ->
@@ -143,10 +142,10 @@ class GmailApi(private val http: HttpClient) : MailApi {
     }
 
     override suspend fun fetchAttachment(accessToken: String, id: MailId, attachmentId: String): ByteArray {
-        val file: GmailBody = http.get("$BASE/messages/${id.value}/attachments/$attachmentId") {
+        val file: GmailBody = http.fetch("$BASE/messages/${id.value}/attachments/$attachmentId") {
             bearerAuth(accessToken)
             allowSlowDownload()
-        }.body()
+        }
         return base64Url.decode(file.data.orEmpty())
     }
 

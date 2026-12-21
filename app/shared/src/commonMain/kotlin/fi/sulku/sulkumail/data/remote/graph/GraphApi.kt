@@ -12,6 +12,7 @@ import fi.sulku.sulkumail.data.remote.InlineImage
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.allowSlowDownload
 import fi.sulku.sulkumail.data.remote.canShowInline
+import fi.sulku.sulkumail.data.remote.fetch
 import fi.sulku.sulkumail.data.remote.htmlToText
 import fi.sulku.sulkumail.data.remote.inlineImageIds
 import fi.sulku.sulkumail.data.remote.mapNotNullParallel
@@ -19,11 +20,9 @@ import fi.sulku.sulkumail.data.remote.nullOn
 import fi.sulku.sulkumail.data.remote.receivedSince
 import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.accept
 import io.ktor.client.request.bearerAuth
-import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
@@ -100,10 +99,10 @@ class GraphApi(private val http: HttpClient) : MailApi {
     private suspend fun followDelta(accessToken: String, url: String, onPage: suspend (List<GraphMessage>) -> Unit): String {
         var next = url
         while (true) {
-            val page: GraphMessagePage = http.get(next) {
+            val page: GraphMessagePage = http.fetch(next) {
                 bearerAuth(accessToken)
                 header("Prefer", "$IMMUTABLE_IDS, odata.maxpagesize=$PAGE_SIZE")
-            }.body()
+            }
             onPage(page.value)
             next = page.nextLink ?: return page.deltaLink ?: error("Outlook sent an incomplete answer. Try again.")
         }
@@ -111,19 +110,19 @@ class GraphApi(private val http: HttpClient) : MailApi {
 
     /** Null if the message was deleted meanwhile. */
     private suspend fun getMessage(accessToken: String, id: String): GraphMessage? = nullOn(HttpStatusCode.NotFound) {
-        http.get("$BASE/messages/$id") {
+        http.fetch("$BASE/messages/$id") {
             authorize(accessToken)
             parameter("\$select", SELECT)
-        }.body()
+        }
     }
 
     /** Graph sends one body, HTML for nearly all mail, with the attachments' details expanded. */
     override suspend fun fetchContent(accessToken: String, id: MailId): MailContent {
-        val message: GraphMessageContent = http.get("$BASE/messages/${id.value}") {
+        val message: GraphMessageContent = http.fetch("$BASE/messages/${id.value}") {
             authorize(accessToken)
             parameter("\$select", "body")
             parameter("\$expand", "attachments(\$select=id,name,contentType,size,isInline)")
-        }.body()
+        }
         val body = message.body
         val html = body?.content?.takeIf { body.contentType.equals("html", ignoreCase = true) }
         val content = MailContent(
@@ -140,10 +139,10 @@ class GraphApi(private val http: HttpClient) : MailApi {
     /** Read one by one, because an attachment's Content-ID isn't available when they're listed. */
     private suspend fun getInlineImage(accessToken: String, id: MailId, image: Attachment): InlineImage? {
         val file: GraphAttachment = nullOn(HttpStatusCode.NotFound) {
-            http.get("$BASE/messages/${id.value}/attachments/${image.id}") {
+            http.fetch("$BASE/messages/${id.value}/attachments/${image.id}") {
                 authorize(accessToken)
                 allowSlowDownload()
-            }.body()
+            }
         } ?: return null
         return if (file.contentId == null || file.contentBytes == null) null
         else InlineImage(file.contentId, image, Base64.decode(file.contentBytes))
@@ -156,11 +155,11 @@ class GraphApi(private val http: HttpClient) : MailApi {
     }
 
     override suspend fun fetchAttachment(accessToken: String, id: MailId, attachmentId: String): ByteArray =
-        http.get("$BASE/messages/${id.value}/attachments/$attachmentId/\$value") {
+        http.fetch("$BASE/messages/${id.value}/attachments/$attachmentId/\$value") {
             authorize(accessToken)
             accept(ContentType.Any)
             allowSlowDownload()
-        }.body()
+        }
 
     override suspend fun setRead(accessToken: String, id: MailId, isRead: Boolean) =
         update(accessToken, id, GraphMessageUpdate(isRead = isRead))

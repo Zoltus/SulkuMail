@@ -189,6 +189,22 @@ class MailSyncTest {
         assertEquals(setOf("self"), cached(gmailId, Folder.SENT).keys)
     }
 
+    @Test
+    fun waitsAndTriesAgainWhenGmailIsBusy() = runBlocking {
+        val busy = 403 to """{"error":{"code":403,"errors":[{"reason":"userRateLimitExceeded"}]}}"""
+        labels += mapOf("a" to setOf("INBOX"))
+        server.respond = { request -> if (server.requests.count { it.path == request.path } == 1) busy else gmailMailbox(request) }
+        sync(gmailId)
+        assertEquals(setOf("a"), cached(gmailId).keys)
+
+        // Changes aren't repeated, and the message doesn't blame the account.
+        server.respond = { busy }
+        server.requests.clear()
+        val error = assertFailsWith<MailApiException> { sync.setRead(assertNotNull(users.getUser(gmailId)), MailId("a"), true) }
+        assertEquals("Too many requests. Try again in a moment.", error.message)
+        assertEquals(1, server.requests.size)
+    }
+
     // Syncing Outlook
 
     private fun graphMail(id: String, isRead: Boolean = false, received: String = "2099-01-01T00:00:00Z") =
