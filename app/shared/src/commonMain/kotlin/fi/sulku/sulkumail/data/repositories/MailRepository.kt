@@ -15,8 +15,8 @@ interface MailRepository {
 
     fun observeMails(userId: UserId): Flow<List<Mail>>
 
-    /** [folder]'s cached mail for a list, newest first. Bodies are left out; [observeMail] has them. */
-    fun observeMails(userId: UserId, folder: Folder): Flow<List<Mail>>
+    /** [folder]'s [limit] newest cached mails for a list. Bodies are left out; [observeMail] has them. */
+    fun observeMails(userId: UserId, folder: Folder, limit: Int = Int.MAX_VALUE): Flow<List<Mail>>
 
     suspend fun cachedIds(userId: UserId, folder: Folder): Set<MailId>
 
@@ -56,7 +56,8 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
 
     override fun observeMails(userId: UserId): Flow<List<Mail>> = mailDao.observeMails(userId)
 
-    override fun observeMails(userId: UserId, folder: Folder): Flow<List<Mail>> = mailDao.observeFolder(userId, folder)
+    override fun observeMails(userId: UserId, folder: Folder, limit: Int): Flow<List<Mail>> =
+        mailDao.observeFolder(userId, folder, limit)
 
     override suspend fun cachedIds(userId: UserId, folder: Folder): Set<MailId> = mailDao.getIds(userId, folder).toSet()
 

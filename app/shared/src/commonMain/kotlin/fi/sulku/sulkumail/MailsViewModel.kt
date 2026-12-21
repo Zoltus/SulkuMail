@@ -16,7 +16,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,12 +64,19 @@ class MailsViewModel(
         }
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** How many mails are listed at most; [loadMore] raises it. */
+    private val limit = MutableStateFlow(PAGE_SIZE)
+
     val mails: StateFlow<List<Mail>> = shown
         .map { folders -> folders.map { it.user.id to it.folder } }
         .distinctUntilChanged()
-        .flatMapLatest { folders ->
+        .combine(limit) { folders, limit -> folders to limit }
+        .flatMapLatest { (folders, limit) ->
             if (folders.isEmpty()) flowOf(emptyList())
-            else combine(folders.map { (userId, folder) -> mailRepo.observeMails(userId, folder) }) { mergeMailLists(it.toList()) }
+            else combine(folders.map { (userId, folder) -> mailRepo.observeMails(userId, folder, limit) }) {
+                // Past the limit, mail from a folder that has more would be missing in between.
+                mergeMailLists(it.toList()).take(limit)
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -91,6 +97,11 @@ class MailsViewModel(
                 .distinctUntilChanged()
                 .collect { startSync() }
         }
+    }
+
+    /** Lists older mail too, when the end of the list is reached. Does nothing once all of it is listed. */
+    fun loadMore() {
+        if (mails.value.size >= limit.value) limit.value += PAGE_SIZE
     }
 
     /** Fetches new mail, unless a fetch is already running. */
@@ -124,6 +135,10 @@ class MailsViewModel(
             }.awaitAll().filterNotNull()
             syncState.value = if (errors.isEmpty()) SyncState.Idle else SyncState.Error(errors.joinToString("\n"))
         }
+    }
+
+    private companion object {
+        const val PAGE_SIZE = 200
     }
 }
 

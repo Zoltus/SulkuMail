@@ -18,6 +18,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,13 +38,8 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.model.label
 import fi.sulku.sulkumail.navigation.Route
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.number
-import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 /** One account's folder, or a custom folder with several; [onEdit] edits the custom folder. */
 @Composable
@@ -113,6 +109,8 @@ fun MailsScreen(
                 MailRow(mail, accountOf[mail.userId], onClick = { onOpen(mail) }, onStar = { viewModel.setStarred(mail, it) })
                 HorizontalDivider()
             }
+            // Comes on screen at the end of the list. Not in an empty one: the list would stay at it, so at the end, once mail comes.
+            if (mails.isNotEmpty()) item(key = "more") { LaunchedEffect(mails.size) { viewModel.loadMore() } }
         }
     }
 }

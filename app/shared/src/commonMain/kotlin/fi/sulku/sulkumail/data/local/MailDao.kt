@@ -21,9 +21,9 @@ interface MailDao {
     @Query(
         "SELECT userId, id, sender, recipients, subject, NULL AS body, receivedAtEpochMillis, cc, bcc, labels, threadId, " +
             "isRead, isStarred, preview, folder, NULL AS bodyHtml, attachments, NULL AS summary FROM mails " +
-            "WHERE userId = :userId AND folder = :folder ORDER BY receivedAtEpochMillis DESC, id"
+            "WHERE userId = :userId AND folder = :folder ORDER BY receivedAtEpochMillis DESC, id LIMIT :limit"
     )
-    fun observeFolder(userId: UserId, folder: Folder): Flow<List<Mail>>
+    fun observeFolder(userId: UserId, folder: Folder, limit: Int): Flow<List<Mail>>
 
     @Query("SELECT id FROM mails WHERE userId = :userId AND folder = :folder")
     suspend fun getIds(userId: UserId, folder: Folder): List<MailId>
