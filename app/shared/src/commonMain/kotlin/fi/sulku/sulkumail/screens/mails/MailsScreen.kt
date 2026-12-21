@@ -32,6 +32,7 @@ import fi.sulku.sulkumail.MailsViewModel
 import fi.sulku.sulkumail.ShownFolder
 import fi.sulku.sulkumail.SyncState
 import fi.sulku.sulkumail.components.StarButton
+import fi.sulku.sulkumail.components.shortDateOf
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.model.label
@@ -151,7 +152,7 @@ private fun MailSummaryLines(mail: Mail, account: String?, modifier: Modifier) {
                 )
             }
             Text(
-                formatReceivedTime(mail.receivedAtEpochMillis),
+                shortDateOf(mail.receivedAtEpochMillis),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 8.dp),
@@ -177,17 +178,5 @@ private fun describe(shown: List<ShownFolder>): String {
         0 -> "No folders chosen"
         1 -> "$what from 1 account"
         else -> "$what from $accounts accounts"
-    }
-}
-
-private fun formatReceivedTime(epochMillis: Long): String {
-    val zone = TimeZone.currentSystemDefault()
-    val received = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(zone)
-    val today = Clock.System.now().toLocalDateTime(zone).date
-    val date = received.date
-    return when {
-        date == today -> "${received.hour}:${received.minute.toString().padStart(2, '0')}"
-        date.year == today.year -> "${date.day}.${date.month.number}."
-        else -> "${date.day}.${date.month.number}.${date.year}"
     }
 }

@@ -50,6 +50,7 @@ import fi.sulku.sulkumail.SaveState
 import fi.sulku.sulkumail.SyncState
 import fi.sulku.sulkumail.components.HtmlView
 import fi.sulku.sulkumail.components.StarButton
+import fi.sulku.sulkumail.components.dateTimeOf
 import fi.sulku.sulkumail.components.hasRemoteContent
 import fi.sulku.sulkumail.components.isExternalLink
 import fi.sulku.sulkumail.components.plainTextToHtml
@@ -68,12 +69,8 @@ import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.number
-import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
-import kotlin.time.Instant
 
 @Composable
 fun MailScreen(
@@ -279,7 +276,7 @@ internal fun MailHeader(mail: Mail, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            Text(formatDateTime(mail.receivedAtEpochMillis), style = small, modifier = Modifier.padding(start = 8.dp))
+            Text(dateTimeOf(mail.receivedAtEpochMillis), style = small, modifier = Modifier.padding(start = 8.dp))
         }
         val recipients = listOf("To" to mail.recipients, "Cc" to mail.cc).filter { it.second.isNotEmpty() }
             .joinToString("   ") { (label, addresses) -> "$label: " + addresses.joinToString { displayNameOf(it) } }
@@ -352,11 +349,6 @@ private fun AttachmentRow(attachment: Attachment, state: SaveState?, onSave: (Pl
             color = MaterialTheme.colorScheme.error,
         )
     }
-}
-
-private fun formatDateTime(epochMillis: Long): String {
-    val time = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
-    return "${time.day}.${time.month.number}.${time.year} ${time.hour}:${time.minute.toString().padStart(2, '0')}"
 }
 
 private fun formatSize(bytes: Long): String = when {
