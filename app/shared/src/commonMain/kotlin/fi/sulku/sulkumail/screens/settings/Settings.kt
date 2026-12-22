@@ -31,22 +31,57 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.Edit2
 import compose.icons.feathericons.X
 import fi.sulku.sulkumail.AiSettingsViewModel
 import fi.sulku.sulkumail.AiTest
 import fi.sulku.sulkumail.RemoteContentViewModel
 import fi.sulku.sulkumail.data.model.AiSettings
+import fi.sulku.sulkumail.data.model.CustomFolder
 import fi.sulku.sulkumail.data.model.DEFAULT_SUMMARY_INSTRUCTIONS
 import fi.sulku.sulkumail.data.model.RemoteContentRules
 import fi.sulku.sulkumail.data.model.isUnencryptedServer
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    customFolders: List<CustomFolder>,
+    onNewFolder: () -> Unit,
+    onEditFolder: (CustomFolder) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(25.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        CustomFoldersSection(customFolders, onNewFolder, onEditFolder, Modifier.padding(top = 24.dp))
         AiSettingsSection(Modifier.padding(top = 24.dp))
         RemoteContentSection(Modifier.padding(top = 24.dp))
+    }
+}
+
+/** The combined folders, to edit or add to. They are opened from the side drawer. */
+@Composable
+private fun CustomFoldersSection(
+    folders: List<CustomFolder>,
+    onNew: () -> Unit,
+    onEdit: (CustomFolder) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.widthIn(max = 600.dp)) {
+        Text("Combined folders", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Show mail from several folders in one list, e.g. every account's inbox. They appear in the side menu.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        folders.forEach { folder ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(folder.name, Modifier.weight(1f))
+                IconButton(onClick = { onEdit(folder) }) {
+                    Icon(FeatherIcons.Edit2, contentDescription = "Edit ${folder.name}")
+                }
+            }
+        }
+        OutlinedButton(onClick = onNew, Modifier.padding(top = 8.dp)) { Text("Combine folders") }
     }
 }
 

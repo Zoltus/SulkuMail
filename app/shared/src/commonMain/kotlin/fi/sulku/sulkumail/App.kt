@@ -99,7 +99,13 @@ fun NavigationRoot(
             popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
             entryProvider = { key ->
                 when (key) {
-                    is Route.Settings -> NavEntry(key) { SettingsScreen() }
+                    is Route.Settings -> NavEntry(key) {
+                        SettingsScreen(
+                            customFolders = customFolders,
+                            onNewFolder = { backStack.navigateTo(Route.CustomFolderEditor()) },
+                            onEditFolder = { backStack.navigateTo(Route.CustomFolderEditor(it.id)) },
+                        )
+                    }
                     is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
                     is Route.MailEditor -> NavEntry(key) { MailEditorScreen() }
                     is Route.MailList -> NavEntry(key) {
@@ -112,10 +118,10 @@ fun NavigationRoot(
                     is Route.CustomFolderEditor -> NavEntry(key) {
                         CustomFolderEditorScreen(
                             route = key,
-                            // A new folder opens in place of the editor; an edited one is under it already.
+                            // A new folder opens in place of the editor; editing goes back to where it was opened.
                             onSaved = { id ->
                                 backStack.remove(key)
-                                backStack.navigateTo(Route.CustomFolderRoute(id))
+                                if (key.id == null) backStack.navigateTo(Route.CustomFolderRoute(id))
                             },
                             onDeleted = { id ->
                                 backStack.removeAll { it == Route.CustomFolderRoute(id) || it == Route.CustomFolderEditor(id) }

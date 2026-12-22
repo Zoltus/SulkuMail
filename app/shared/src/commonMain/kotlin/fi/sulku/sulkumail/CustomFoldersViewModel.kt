@@ -18,7 +18,7 @@ import org.koin.core.annotation.InjectedParam
 import org.koin.core.annotation.KoinViewModel
 import kotlin.uuid.Uuid
 
-/** The combined folders, for the side drawer. */
+/** The combined folders, for the side drawer and the settings. */
 @KoinViewModel
 class CustomFoldersViewModel(repo: CustomFolderRepository) : ViewModel() {
     val folders: StateFlow<List<CustomFolder>> =

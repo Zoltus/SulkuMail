@@ -41,7 +41,6 @@ import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronUp
 import compose.icons.feathericons.Edit
 import compose.icons.feathericons.FileText
-import compose.icons.feathericons.FolderPlus
 import compose.icons.feathericons.Inbox
 import compose.icons.feathericons.Layers
 import compose.icons.feathericons.Menu
@@ -154,10 +153,7 @@ private fun ColumnScope.DrawerContent(
                 DrawerItem(folder.name, FeatherIcons.Layers, selected = current == route, count) { onNavigate(route) }
             }
         }
-        if (users.isNotEmpty()) {
-            DrawerItem("Combine folders", FeatherIcons.FolderPlus, selected = current == Route.CustomFolderEditor()) {
-                onNavigate(Route.CustomFolderEditor())
-            }
+        if (customFolders.isNotEmpty() && users.isNotEmpty()) {
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
         }
         val openFolder = current as? Route.MailsRoute
