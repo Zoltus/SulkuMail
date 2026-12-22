@@ -17,3 +17,6 @@ enum class SyncWindow(val label: String, private val days: Int?) {
     /** The oldest mail to download for an account added at [addedAt]; null downloads everything. */
     fun since(addedAt: Instant): Instant? = days?.let { addedAt - it.days }
 }
+
+/** How much of [folder] to download. All sent mail: with a short window the folder is often empty. */
+fun User.syncWindowFor(folder: Folder): SyncWindow = if (folder == Folder.SENT) SyncWindow.ALL else syncWindow

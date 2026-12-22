@@ -8,6 +8,7 @@ import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.SyncWindow
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
@@ -280,6 +281,29 @@ class MailSyncTest {
         val inbox = cached(outlookId)
         assertEquals(5001, inbox.size)
         assertFalse("old" in inbox)
+    }
+
+    @Test
+    fun allSentMailIsDownloadedWhateverTheHistorySetting() = runBlocking {
+        val old = graphMail("old", received = "2001-01-01T00:00:00Z")
+        server.respond = { delta(1, old) }
+        sync(outlookId, Folder.INBOX)
+        sync(outlookId, Folder.SENT)
+        assertTrue(cached(outlookId, Folder.INBOX).isEmpty())
+        assertEquals(setOf("old"), cached(outlookId, Folder.SENT).keys)
+
+        // Also when only the last month's was downloaded before.
+        server.respond = ::gmailMailbox
+        labels += mapOf("old" to setOf("SENT"))
+        mails.saveSyncPoint(SyncPoint(gmailId, Folder.SENT, SyncWindow.MONTH, cursor = "100"))
+        server.requests.clear()
+        sync(gmailId, Folder.SENT)
+        assertEquals(setOf("old"), cached(gmailId, Folder.SENT).keys)
+        assertFalse(server.requests.any { "after:" in it.query })
+
+        server.requests.clear()
+        sync(gmailId, Folder.SENT)
+        assertEquals(listOf("/gmail/v1/users/me/history"), server.requests.map { it.path }) // Only once.
     }
 
     // Attachments
