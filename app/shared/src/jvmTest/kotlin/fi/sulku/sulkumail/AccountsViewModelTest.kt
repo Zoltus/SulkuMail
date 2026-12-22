@@ -1,10 +1,8 @@
 package fi.sulku.sulkumail
 
-import androidx.room.Room
 import fi.sulku.sulkumail.auth.AccessTokens
 import fi.sulku.sulkumail.auth.MailProvider
-import fi.sulku.sulkumail.data.local.SulkuMailDatabase
-import fi.sulku.sulkumail.data.local.createDatabase
+import fi.sulku.sulkumail.data.local.inMemoryDatabase
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.repositories.RoomUserRepository
@@ -17,7 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class AccountsViewModelTest {
-    private val database = createDatabase(Room.inMemoryDatabaseBuilder<SulkuMailDatabase>())
+    private val database = inMemoryDatabase()
     private val users = RoomUserRepository(database.userDao())
     private val alice = User(UserId("GOOGLE:alice"), MailProvider.GOOGLE, "alice@example.com", "Alice")
 

@@ -8,7 +8,7 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.execSQL
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Mail
@@ -46,8 +46,8 @@ class Converters {
     fun decodeAttachments(value: String): List<Attachment> = Json.decodeFromString(value)
 }
 
-fun createDatabase(builder: RoomDatabase.Builder<SulkuMailDatabase>): SulkuMailDatabase = builder
-    .setDriver(BundledSQLiteDriver())
+fun createDatabase(builder: RoomDatabase.Builder<SulkuMailDatabase>, driver: SQLiteDriver): SulkuMailDatabase = builder
+    .setDriver(driver)
     .setQueryCoroutineContext(Dispatchers.IO)
     .addMigrations(addSyncPointIsComplete)
     // While the app is in development, a version without a migration starts empty, accounts included.

@@ -1,11 +1,11 @@
 package fi.sulku.sulkumail.data
 
-import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.local.SulkuMailDatabase
-import fi.sulku.sulkumail.data.local.createDatabase
+import fi.sulku.sulkumail.data.local.fileDatabase
+import fi.sulku.sulkumail.data.local.inMemoryDatabase
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
@@ -48,7 +48,7 @@ class RoomRepositoriesTest {
 
     @BeforeTest
     fun setUp() {
-        database = createDatabase(Room.inMemoryDatabaseBuilder<SulkuMailDatabase>())
+        database = inMemoryDatabase()
         users = RoomUserRepository(database.userDao())
         mails = RoomMailRepository(database.mailDao())
     }
@@ -215,7 +215,7 @@ class RoomRepositoriesTest {
         val directory = Files.createTempDirectory("sulkumail-test-")
         val path = directory.resolve("mail.db")
         try {
-            val first = createDatabase(Room.databaseBuilder<SulkuMailDatabase>(name = path.toString()))
+            val first = fileDatabase(path.toString())
             try {
                 RoomUserRepository(first.userDao()).createUser(alice)
                 RoomMailRepository(first.mailDao()).saveMails(alice.id, listOf(message(alice.id)))
@@ -223,7 +223,7 @@ class RoomRepositoriesTest {
                 first.close()
             }
 
-            val reopened = createDatabase(Room.databaseBuilder<SulkuMailDatabase>(name = path.toString()))
+            val reopened = fileDatabase(path.toString())
             try {
                 assertEquals(alice, RoomUserRepository(reopened.userDao()).getUser(alice.id).unstamped())
                 assertEquals(message(alice.id), RoomMailRepository(reopened.mailDao()).getMail(alice.id, MailId("message-1")))
@@ -242,7 +242,7 @@ class RoomRepositoriesTest {
         val path = directory.resolve("mail.db").toString()
         val point = SyncPoint(alice.id, Folder.INBOX, SyncWindow.MONTH, "cursor")
         try {
-            val current = createDatabase(Room.databaseBuilder<SulkuMailDatabase>(name = path))
+            val current = fileDatabase(path, BundledSQLiteDriver())
             RoomUserRepository(current.userDao()).createUser(alice)
             RoomMailRepository(current.mailDao()).run { saveMails(alice.id, listOf(message(alice.id))); saveSyncPoint(point) }
             current.close()
@@ -253,7 +253,7 @@ class RoomRepositoriesTest {
                 close()
             }
 
-            val updated = createDatabase(Room.databaseBuilder<SulkuMailDatabase>(name = path))
+            val updated = fileDatabase(path)
             assertEquals(alice, RoomUserRepository(updated.userDao()).getUser(alice.id).unstamped())
             assertEquals(message(alice.id), RoomMailRepository(updated.mailDao()).getMail(alice.id, MailId("message-1")))
             assertEquals(point, RoomMailRepository(updated.mailDao()).getSyncPoint(alice.id, Folder.INBOX))

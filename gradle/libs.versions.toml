@@ -31,6 +31,8 @@ ksafe = "3.3.2"
 feather-icons = "1.1.1"
 filekit = "0.17.1"
 sqlite = "2.7.1"
+sqlcipher-android = "4.22.0" # encrypted database on Android
+sqlite-jdbc-crypt = "3.53.4.0" # encrypted database on desktop
 buildConfig = "6.1.2"
 
 # Google auth (Android app shell)
@@ -82,6 +84,8 @@ navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui",
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher-android" }
+sqlite-jdbc-crypt = { module = "io.github.willena:sqlite-jdbc", version.ref = "sqlite-jdbc-crypt" }
 
 # DI (shared core, android app glue)
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }

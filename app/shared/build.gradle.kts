@@ -24,6 +24,8 @@ val javafxPlatform: String = run {
 }
 
 kotlin {
+    applyDefaultHierarchyTemplate() // keeps iosMain working next to jvmAndAndroidMain below
+
     listOf(
         iosArm64(),
         iosSimulatorArm64()
@@ -80,7 +82,6 @@ kotlin {
 
             // Room
             implementation(libs.room.runtime)
-            implementation(libs.sqlite.bundled)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.datetime)
 
@@ -102,7 +103,13 @@ kotlin {
             // The system's save dialog, for attachments
             implementation(libs.filekit.dialogs.compose)
         }
+        // Code for both Android and desktop, which share the Java libraries.
+        val jvmAndAndroidMain = create("jvmAndAndroidMain") { dependsOn(commonMain.get()) }
+        androidMain { dependsOn(jvmAndAndroidMain) }
+        jvmMain { dependsOn(jvmAndAndroidMain) }
+
         androidMain.dependencies {
+            implementation(libs.sqlcipher.android)
             implementation(libs.ktor.client.android)
 
             // Google: Credential Manager account picker + Gmail scope consent
@@ -120,9 +127,11 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
+            implementation(libs.sqlite.bundled)
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.cio)
+            implementation(libs.sqlite.jdbc.crypt)
 
             // JavaFX WebView shows HTML mail on desktop. Its jars hold native code per OS, so the
             // build picks the current one; installers are built on each OS anyway.
@@ -134,6 +143,7 @@ kotlin {
             implementation(libs.kotlin.test)
         }
         jvmTest.dependencies {
+            implementation(libs.sqlite.bundled) // makes unencrypted databases, like the app's first versions
             implementation(libs.kotlinx.coroutinesSwing)
         }
     }

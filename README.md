@@ -2,7 +2,7 @@
 
 SulkuMail is a free, local, cross-platform email client built with Kotlin Multiplatform and Compose Multiplatform, for Android, Desktop (Windows, macOS, Linux) and iOS.
 
-It runs entirely on your device. There is no SulkuMail server and no SulkuMail account: the app talks directly to Gmail and Microsoft, your mail is cached in a local database, and your sign-in tokens are stored encrypted on the device.
+It runs entirely on your device. There is no SulkuMail server and no SulkuMail account: the app talks directly to Gmail and Microsoft, your mail is cached in an encrypted local database, and your sign-in tokens are stored encrypted on the device.
 
 The project is at an early stage. The current focus is reading mail from Gmail and Outlook accounts; managing and sending mail come after that.
 

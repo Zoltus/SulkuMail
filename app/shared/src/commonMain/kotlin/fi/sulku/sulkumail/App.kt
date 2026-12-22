@@ -29,6 +29,7 @@ import fi.sulku.sulkumail.screens.mail_editor.MailEditorScreen
 import fi.sulku.sulkumail.screens.mails.MailsScreen
 import fi.sulku.sulkumail.screens.manage_accounts.ManageAccounts
 import fi.sulku.sulkumail.screens.settings.SettingsScreen
+import fi.sulku.sulkumail.screens.start.StartScreen
 import fi.sulku.sulkumail.sidedrawer.SideDrawer
 import fi.sulku.sulkumail.theme.AppTheme
 import kotlinx.serialization.modules.SerializersModule
@@ -39,7 +40,9 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun App() {
     AppTheme {
-        NavigationRoot()
+        StartScreen {
+            NavigationRoot()
+        }
     }
 }
 

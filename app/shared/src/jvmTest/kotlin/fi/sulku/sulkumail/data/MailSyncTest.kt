@@ -1,10 +1,8 @@
 package fi.sulku.sulkumail.data
 
-import androidx.room.Room
 import fi.sulku.sulkumail.auth.AccessTokens
 import fi.sulku.sulkumail.auth.MailProvider
-import fi.sulku.sulkumail.data.local.SulkuMailDatabase
-import fi.sulku.sulkumail.data.local.createDatabase
+import fi.sulku.sulkumail.data.local.inMemoryDatabase
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
@@ -40,7 +38,7 @@ class MailSyncTest {
         override suspend fun forget(user: User) = Unit
         override suspend fun forgetAll() = Unit
     }
-    private val database = createDatabase(Room.inMemoryDatabaseBuilder<SulkuMailDatabase>())
+    private val database = inMemoryDatabase()
     private val users = RoomUserRepository(database.userDao())
     private val mails = RoomMailRepository(database.mailDao())
     private val sync = MailSyncRepository(mails, GmailApi(server.http), GraphApi(server.http), tokens)

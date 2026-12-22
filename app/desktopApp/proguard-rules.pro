@@ -35,3 +35,6 @@
 -keep class io.github.vinceglb.filekit.dialogs.platform.** { *; }
 -dontwarn com.sun.jna.**
 -dontwarn org.freedesktop.dbus.**
+
+# The encrypted database: its native code looks these classes up by name.
+-keep class org.sqlite.** { *; }
