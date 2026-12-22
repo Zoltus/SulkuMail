@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.Check
 import compose.icons.feathericons.Edit2
 import compose.icons.feathericons.RefreshCw
 import fi.sulku.sulkumail.MailsViewModel
@@ -50,7 +55,9 @@ fun MailsScreen(
     modifier: Modifier = Modifier,
     viewModel: MailsViewModel = koinViewModel { parametersOf(route) },
 ) {
-    val mails by viewModel.mails.collectAsStateWithLifecycle()
+    val shownMails by viewModel.mails.collectAsStateWithLifecycle()
+    val mails = shownMails.mails
+    val unreadOnly by viewModel.unreadOnly.collectAsStateWithLifecycle()
     val shown by viewModel.shown.collectAsStateWithLifecycle()
     val customFolder by viewModel.customFolder.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
@@ -79,6 +86,12 @@ fun MailsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                FilterChip(
+                    selected = unreadOnly,
+                    onClick = { viewModel.setUnreadOnly(!unreadOnly) },
+                    label = { Text("Unread") },
+                    leadingIcon = if (unreadOnly) { { Icon(FeatherIcons.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
+                )
             }
             if (route is Route.CustomFolderRoute) {
                 IconButton(onClick = { onEdit(route) }) {
@@ -97,20 +110,25 @@ fun MailsScreen(
         }
         if (mails.isEmpty() && !syncing) {
             Text(
-                if (route is Route.CustomFolderRoute && shown.isEmpty()) "No folders chosen. Edit this folder to choose some."
-                else "No mail here yet.",
+                when {
+                    route is Route.CustomFolderRoute && shown.isEmpty() -> "No folders chosen. Edit this folder to choose some."
+                    shownMails.unreadOnly -> "No unread mail."
+                    else -> "No mail here yet."
+                },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(25.dp),
             )
         }
-        LazyColumn(Modifier.fillMaxSize()) {
-            // Mail IDs are only unique within an account.
-            items(mails, key = { "${it.userId.value}/${it.id.value}" }) { mail ->
-                MailRow(mail, accountOf[mail.userId], onClick = { onOpen(mail) }, onStar = { viewModel.setStarred(mail, it) })
-                HorizontalDivider()
+        key(shownMails.unreadOnly) { // starts from the top when the filter changes
+            LazyColumn(Modifier.fillMaxSize()) {
+                // Mail IDs are only unique within an account.
+                items(mails, key = { "${it.userId.value}/${it.id.value}" }) { mail ->
+                    MailRow(mail, accountOf[mail.userId], onClick = { onOpen(mail) }, onStar = { viewModel.setStarred(mail, it) })
+                    HorizontalDivider()
+                }
+                // Comes on screen at the end of the list. Not in an empty one: the list would stay at it, so at the end, once mail comes.
+                if (mails.isNotEmpty()) item(key = "more") { LaunchedEffect(mails.size) { viewModel.loadMore() } }
             }
-            // Comes on screen at the end of the list. Not in an empty one: the list would stay at it, so at the end, once mail comes.
-            if (mails.isNotEmpty()) item(key = "more") { LaunchedEffect(mails.size) { viewModel.loadMore() } }
         }
     }
 }

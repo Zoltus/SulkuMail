@@ -52,6 +52,7 @@ fun NavigationRoot(
     modifier: Modifier = Modifier,
     accountsViewModel: AccountsViewModel = koinViewModel(),
     customFoldersViewModel: CustomFoldersViewModel = koinViewModel(),
+    unreadViewModel: UnreadViewModel = koinViewModel(),
 ) {
     // Only used by the modal drawer on narrow windows; wide windows keep the drawer open.
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -75,12 +76,14 @@ fun NavigationRoot(
 
     val users by accountsViewModel.users.collectAsState()
     val customFolders by customFoldersViewModel.folders.collectAsState()
+    val unread by unreadViewModel.counts.collectAsState()
 
     SideDrawer(
         backStack = backStack,
         drawerState = drawerState,
         users = users,
         customFolders = customFolders,
+        unread = unread,
     ) {
         NavDisplay(
             modifier = modifier,

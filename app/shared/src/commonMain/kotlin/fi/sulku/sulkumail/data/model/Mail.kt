@@ -23,6 +23,7 @@ import androidx.room.ForeignKey
     indices = [
         Index(value = ["userId", "folder", "receivedAtEpochMillis"]),
         Index(value = ["userId", "threadId"]),
+        Index(value = ["isRead", "userId", "id", "folder"]), // counts unread mail without reading all of it
     ],
 )
 data class Mail(

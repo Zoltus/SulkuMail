@@ -6,6 +6,7 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.SyncPoint
+import fi.sulku.sulkumail.data.model.UnreadCount
 import fi.sulku.sulkumail.data.model.UserId
 import kotlinx.coroutines.flow.Flow
 import org.koin.core.annotation.Single
@@ -16,7 +17,10 @@ interface MailRepository {
     fun observeMails(userId: UserId): Flow<List<Mail>>
 
     /** [folder]'s [limit] newest cached mails for a list. Bodies are left out; [observeMail] has them. */
-    fun observeMails(userId: UserId, folder: Folder, limit: Int = Int.MAX_VALUE): Flow<List<Mail>>
+    fun observeMails(userId: UserId, folder: Folder, limit: Int = Int.MAX_VALUE, unreadOnly: Boolean = false): Flow<List<Mail>>
+
+    /** The cached unread mail of every account. */
+    fun observeUnreadCounts(): Flow<List<UnreadCount>>
 
     suspend fun cachedIds(userId: UserId, folder: Folder): Set<MailId>
 
@@ -56,8 +60,10 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
 
     override fun observeMails(userId: UserId): Flow<List<Mail>> = mailDao.observeMails(userId)
 
-    override fun observeMails(userId: UserId, folder: Folder, limit: Int): Flow<List<Mail>> =
-        mailDao.observeFolder(userId, folder, limit)
+    override fun observeMails(userId: UserId, folder: Folder, limit: Int, unreadOnly: Boolean): Flow<List<Mail>> =
+        mailDao.observeFolder(userId, folder, limit, unreadOnly)
+
+    override fun observeUnreadCounts(): Flow<List<UnreadCount>> = mailDao.observeUnreadCounts()
 
     override suspend fun cachedIds(userId: UserId, folder: Folder): Set<MailId> = mailDao.getIds(userId, folder).toSet()
 

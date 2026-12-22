@@ -9,6 +9,7 @@ import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.SyncPoint
+import fi.sulku.sulkumail.data.model.UnreadCount
 import fi.sulku.sulkumail.data.model.UserId
 import kotlinx.coroutines.flow.Flow
 
@@ -21,9 +22,17 @@ interface MailDao {
     @Query(
         "SELECT userId, id, sender, recipients, subject, NULL AS body, receivedAtEpochMillis, cc, bcc, labels, threadId, " +
             "isRead, isStarred, preview, folder, NULL AS bodyHtml, attachments, NULL AS summary FROM mails " +
-            "WHERE userId = :userId AND folder = :folder ORDER BY receivedAtEpochMillis DESC, id LIMIT :limit"
+            "WHERE userId = :userId AND folder = :folder AND (NOT :unreadOnly OR isRead = 0) " +
+            "ORDER BY receivedAtEpochMillis DESC, id LIMIT :limit"
     )
-    fun observeFolder(userId: UserId, folder: Folder, limit: Int): Flow<List<Mail>>
+    fun observeFolder(userId: UserId, folder: Folder, limit: Int, unreadOnly: Boolean): Flow<List<Mail>>
+
+    @Query(
+        "SELECT userId, folders, COUNT(*) AS count FROM " +
+            "(SELECT userId, id, GROUP_CONCAT(folder) AS folders FROM mails WHERE isRead = 0 GROUP BY userId, id) " +
+            "GROUP BY userId, folders"
+    )
+    fun observeUnreadCounts(): Flow<List<UnreadCount>>
 
     @Query("SELECT id FROM mails WHERE userId = :userId AND folder = :folder")
     suspend fun getIds(userId: UserId, folder: Folder): List<MailId>

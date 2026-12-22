@@ -6,9 +6,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -23,8 +25,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
@@ -46,7 +52,10 @@ import compose.icons.feathericons.Users
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.model.CustomFolder
 import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.FolderSource
+import fi.sulku.sulkumail.data.model.UnreadCount
 import fi.sulku.sulkumail.data.model.User
+import fi.sulku.sulkumail.data.model.countIn
 import fi.sulku.sulkumail.data.model.label
 import fi.sulku.sulkumail.navigation.Route
 import fi.sulku.sulkumail.navigation.navigateTo
@@ -71,6 +80,7 @@ fun SideDrawer(
     drawerState: DrawerState,
     users: List<User>,
     customFolders: List<CustomFolder>,
+    unread: List<UnreadCount>,
     content: @Composable () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -83,7 +93,7 @@ fun SideDrawer(
                         modifier = Modifier.width(DrawerWidth),
                         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        DrawerContent(users, customFolders, current, onNavigate = backStack::navigateTo)
+                        DrawerContent(users, customFolders, unread, current, onNavigate = backStack::navigateTo)
                     }
                 },
                 content = content,
@@ -96,7 +106,7 @@ fun SideDrawer(
                         modifier = Modifier.width(DrawerWidth),
                         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        DrawerContent(users, customFolders, current, onNavigate = { route ->
+                        DrawerContent(users, customFolders, unread, current, onNavigate = { route ->
                             backStack.navigateTo(route)
                             scope.launch { drawerState.close() }
                         })
@@ -119,6 +129,7 @@ fun SideDrawer(
 private fun ColumnScope.DrawerContent(
     users: List<User>,
     customFolders: List<CustomFolder>,
+    unread: List<UnreadCount>,
     current: NavKey?,
     onNavigate: (Route) -> Unit,
 ) {
@@ -139,7 +150,8 @@ private fun ColumnScope.DrawerContent(
         customFolders.forEach { folder ->
             key(folder.id) {
                 val route = Route.CustomFolderRoute(folder.id)
-                DrawerItem(folder.name, FeatherIcons.Layers, selected = current == route) { onNavigate(route) }
+                val count = unread.countIn(folder.sourcesIn(users))
+                DrawerItem(folder.name, FeatherIcons.Layers, selected = current == route, count) { onNavigate(route) }
             }
         }
         if (users.isNotEmpty()) {
@@ -153,6 +165,7 @@ private fun ColumnScope.DrawerContent(
             key(user.id) {
                 AccountItem(
                     user = user,
+                    unread = unread.countIn(listOf(FolderSource(user.id, Folder.INBOX))),
                     openFolder = openFolder?.takeIf { it.userId == user.id }?.folder,
                     onOpenFolder = { folder -> onNavigate(Route.MailsRoute(user.id, folder)) },
                 )
@@ -169,9 +182,12 @@ private fun ColumnScope.DrawerContent(
     }
 }
 
-/** An account row that opens and closes its folder list. [openFolder] is this account's folder on screen, if any. */
+/**
+ * An account row that opens and closes its folder list. [unread] is the inbox's count, and [openFolder]
+ * this account's folder on screen, if any.
+ */
 @Composable
-private fun AccountItem(user: User, openFolder: Folder?, onOpenFolder: (Folder) -> Unit) {
+private fun AccountItem(user: User, unread: Int, openFolder: Folder?, onOpenFolder: (Folder) -> Unit) {
     // Starts open when one of its folders is on screen; afterwards only the chevron row toggles it.
     var expanded by rememberSaveable { mutableStateOf(openFolder != null) }
 
@@ -196,10 +212,13 @@ private fun AccountItem(user: User, openFolder: Folder?, onOpenFolder: (Folder) 
             }
         },
         badge = {
-            Icon(
-                if (expanded) FeatherIcons.ChevronUp else FeatherIcons.ChevronDown,
-                contentDescription = if (expanded) "Hide folders" else "Show folders",
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!expanded) UnreadBadge(unread) // otherwise it's at the inbox
+                Icon(
+                    if (expanded) FeatherIcons.ChevronUp else FeatherIcons.ChevronDown,
+                    contentDescription = if (expanded) "Hide folders" else "Show folders",
+                )
+            }
         },
         selected = false,
         onClick = { expanded = !expanded },
@@ -211,7 +230,8 @@ private fun AccountItem(user: User, openFolder: Folder?, onOpenFolder: (Folder) 
     ) {
         Column(Modifier.padding(start = 12.dp)) {
             Folder.entries.forEach { folder ->
-                DrawerItem(folder.label(user.provider), folder.icon, selected = folder == openFolder) {
+                val count = if (folder == Folder.INBOX) unread else 0
+                DrawerItem(folder.label(user.provider), folder.icon, selected = folder == openFolder, count) {
                     onOpenFolder(
                         folder
                     )
@@ -222,13 +242,25 @@ private fun AccountItem(user: User, openFolder: Folder?, onOpenFolder: (Folder) 
 }
 
 @Composable
-private fun DrawerItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+private fun DrawerItem(label: String, icon: ImageVector, selected: Boolean, unread: Int = 0, onClick: () -> Unit) {
     NavigationDrawerItem(
         shape = MaterialTheme.shapes.small,
         label = { Text(label) },
         icon = { Icon(icon, contentDescription = null) },
+        badge = { UnreadBadge(unread) },
         selected = selected,
         onClick = onClick,
+    )
+}
+
+/** Nothing when all is read. */
+@Composable
+private fun UnreadBadge(count: Int) {
+    if (count == 0) return
+    Text(
+        if (count > 999) "999+" else count.toString(),
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.semantics { contentDescription = "$count unread" },
     )
 }
 

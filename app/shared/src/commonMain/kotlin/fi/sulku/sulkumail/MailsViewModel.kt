@@ -33,6 +33,9 @@ import org.koin.core.annotation.KoinViewModel
 /** One account folder in a list, with its account. */
 data class ShownFolder(val user: User, val folder: Folder)
 
+/** The mails listed; only the unread ones if [unreadOnly]. */
+data class ShownMails(val mails: List<Mail> = emptyList(), val unreadOnly: Boolean = false)
+
 /**
  * A mail list: one account's folder, or a custom folder's account folders as one list. Fetches
  * new mail when it's opened and on [refresh].
@@ -67,18 +70,24 @@ class MailsViewModel(
     /** How many mails are listed at most; [loadMore] raises it. */
     private val limit = MutableStateFlow(PAGE_SIZE)
 
-    val mails: StateFlow<List<Mail>> = shown
-        .map { folders -> folders.map { it.user.id to it.folder } }
-        .distinctUntilChanged()
-        .combine(limit) { folders, limit -> folders to limit }
-        .flatMapLatest { (folders, limit) ->
-            if (folders.isEmpty()) flowOf(emptyList())
-            else combine(folders.map { (userId, folder) -> mailRepo.observeMails(userId, folder, limit) }) {
+    /** The user's choice; [mails] follows once they are read. */
+    val unreadOnly: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
+    val mails: StateFlow<ShownMails> = combine(
+        shown.map { folders -> folders.map { it.user.id to it.folder } }.distinctUntilChanged(),
+        limit,
+        unreadOnly,
+        ::Triple,
+    )
+        .flatMapLatest { (folders, limit, unreadOnly) ->
+            if (folders.isEmpty()) flowOf(ShownMails(unreadOnly = unreadOnly))
+            else combine(folders.map { (userId, folder) -> mailRepo.observeMails(userId, folder, limit, unreadOnly) }) {
                 // Past the limit, mail from a folder that has more would be missing in between.
-                mergeMailLists(it.toList()).take(limit)
+                ShownMails(mergeMailLists(it.toList()).take(limit), unreadOnly)
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShownMails())
 
     val syncState: StateFlow<SyncState>
         field = MutableStateFlow<SyncState>(SyncState.Idle)
@@ -101,7 +110,12 @@ class MailsViewModel(
 
     /** Lists older mail too, when the end of the list is reached. Does nothing once all of it is listed. */
     fun loadMore() {
-        if (mails.value.size >= limit.value) limit.value += PAGE_SIZE
+        if (mails.value.mails.size >= limit.value) limit.value += PAGE_SIZE
+    }
+
+    fun setUnreadOnly(value: Boolean) {
+        limit.value = PAGE_SIZE
+        unreadOnly.value = value
     }
 
     /** Fetches new mail, unless a fetch is already running. */

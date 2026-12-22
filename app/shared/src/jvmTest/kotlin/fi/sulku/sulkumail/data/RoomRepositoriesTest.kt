@@ -7,6 +7,7 @@ import fi.sulku.sulkumail.data.local.SulkuMailDatabase
 import fi.sulku.sulkumail.data.local.fileDatabase
 import fi.sulku.sulkumail.data.local.inMemoryDatabase
 import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.FolderSource
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.RemoteContent
@@ -15,6 +16,7 @@ import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.SyncWindow
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
+import fi.sulku.sulkumail.data.model.countIn
 import fi.sulku.sulkumail.data.repositories.RoomMailRepository
 import fi.sulku.sulkumail.data.repositories.RoomUserRepository
 import fi.sulku.sulkumail.data.repositories.MailRepository
@@ -189,6 +191,29 @@ class RoomRepositoriesTest {
     }
 
     @Test
+    fun unreadMailIsListedAndCounted() = runBlocking {
+        users.createUser(alice)
+        users.createUser(bob)
+        fun mail(id: String, folder: Folder, isRead: Boolean = false) =
+            message(alice.id).copy(id = MailId(id), folder = folder, isRead = isRead)
+        mails.saveMails(alice.id, listOf(
+            mail("new", Folder.INBOX), mail("read", Folder.INBOX, isRead = true), mail("spam", Folder.SPAM),
+            mail("to myself", Folder.INBOX), mail("to myself", Folder.SENT),
+        ))
+        mails.saveMails(bob.id, listOf(message(bob.id)))
+
+        assertEquals(setOf("new", "to myself"), mails.observeMails(alice.id, Folder.INBOX, unreadOnly = true).first().map { it.id.value }.toSet())
+
+        val inbox = FolderSource(alice.id, Folder.INBOX)
+        val sent = FolderSource(alice.id, Folder.SENT)
+        suspend fun count(vararg sources: FolderSource) = mails.observeUnreadCounts().first().countIn(sources.toList())
+        assertEquals(listOf(2, 1, 2, 3), listOf(count(inbox), count(sent), count(inbox, sent), count(inbox, FolderSource(bob.id, Folder.INBOX))))
+
+        mails.setRead(alice.id, MailId("to myself"), true)
+        assertEquals(listOf(1, 0), listOf(count(inbox), count(sent)))
+    }
+
+    @Test
     fun removesMoreMailsThanFitInOneQuery() = runBlocking {
         users.createUser(alice)
         mails.saveMails(alice.id, listOf(message(alice.id)))
@@ -246,8 +271,9 @@ class RoomRepositoriesTest {
             RoomUserRepository(current.userDao()).createUser(alice)
             RoomMailRepository(current.mailDao()).run { saveMails(alice.id, listOf(message(alice.id))); saveSyncPoint(point) }
             current.close()
-            // Version 5 was the same without this column.
+            // Version 5 was the same without this column and index.
             BundledSQLiteDriver().open(path).apply {
+                execSQL("DROP INDEX index_mails_isRead_userId_id_folder")
                 execSQL("ALTER TABLE sync_points DROP COLUMN isComplete")
                 execSQL("PRAGMA user_version = 5")
                 close()
