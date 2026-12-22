@@ -6,6 +6,7 @@ import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.local.inMemoryDatabase
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.MailFilter
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
@@ -48,12 +49,12 @@ class MailsViewModelTest {
     }
 
     @Test
-    fun theUnreadFilterFindsMailFurtherDownTheList() = runBlocking {
+    fun theFiltersFindMailFurtherDownTheList() = runBlocking {
         withTimeout(20_000) {
             users.createUser(alice)
-            // Every fourth is unread, so 250 of them.
+            // Every fourth is unread, so 250 of them, and every tenth starred. Every twentieth is both.
             mails.saveMails(alice.id, List(1000) {
-                Mail(alice.id, MailId("m$it"), "", emptyList(), "", receivedAtEpochMillis = it.toLong(), isRead = it % 4 != 0)
+                Mail(alice.id, MailId("m$it"), "", emptyList(), "", receivedAtEpochMillis = it.toLong(), isRead = it % 4 != 0, isStarred = it % 10 == 0)
             })
             val viewModel = MailsViewModel(
                 Route.MailsRoute(alice.id, Folder.INBOX), mails, users,
@@ -62,8 +63,8 @@ class MailsViewModelTest {
             )
             assertEquals(200, viewModel.mails.first { it.mails.isNotEmpty() }.mails.size)
 
-            viewModel.setUnreadOnly(true)
-            val unread = viewModel.mails.first { it.unreadOnly }.mails
+            viewModel.setFilter(MailFilter(unreadOnly = true))
+            val unread = viewModel.mails.first { it.filter.unreadOnly }.mails
             assertEquals(200, unread.size)
             assertTrue(unread.none { it.isRead })
             viewModel.loadMore()
@@ -72,8 +73,19 @@ class MailsViewModelTest {
             mails.setRead(alice.id, unread.first().id, true)
             assertEquals(249, viewModel.mails.first { it.mails.size < 250 }.mails.size)
 
-            viewModel.setUnreadOnly(false)
-            assertEquals(200, viewModel.mails.first { !it.unreadOnly }.mails.size)
+            viewModel.setFilter(MailFilter(starredOnly = true))
+            val starred = viewModel.mails.first { it.filter == MailFilter(starredOnly = true) }.mails
+            assertEquals(100, starred.size)
+            assertTrue(starred.all { it.isStarred })
+            mails.setStarred(alice.id, starred.first().id, false)
+            assertEquals(99, viewModel.mails.first { it.mails.size < 100 }.mails.size)
+
+            val both = MailFilter(unreadOnly = true, starredOnly = true)
+            viewModel.setFilter(both)
+            assertEquals(50, viewModel.mails.first { it.filter == both }.mails.size)
+
+            viewModel.setFilter(MailFilter())
+            assertEquals(200, viewModel.mails.first { it.filter == MailFilter() }.mails.size)
         }
     }
 }

@@ -9,6 +9,7 @@ import fi.sulku.sulkumail.data.local.inMemoryDatabase
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.FolderSource
 import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.MailFilter
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.RemoteContent
 import fi.sulku.sulkumail.data.model.RemoteContentRules
@@ -39,6 +40,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class RoomRepositoriesTest {
     private lateinit var database: SulkuMailDatabase
@@ -88,10 +90,10 @@ class RoomRepositoriesTest {
 
         users.createUser(alice.copy(name = "Updated Alice"))
 
-        val updated = users.getUser(alice.id)!!
-        assertEquals("Updated Alice", updated.name)
-        assertEquals(SyncWindow.YEAR, updated.syncWindow)
-        assertEquals(addedAt, updated.addedAtEpochMillis)
+        (val name, val syncWindow, val addedAtEpochMillis) = users.getUser(alice.id)!!
+        assertEquals("Updated Alice", name)
+        assertEquals(SyncWindow.YEAR, syncWindow)
+        assertEquals(addedAt, addedAtEpochMillis)
         assertEquals(1, users.observeUsers().first().size)
         assertEquals(mail, mails.getMail(alice.id, mail.id))
     }
@@ -167,7 +169,7 @@ class RoomRepositoriesTest {
 
     @Test
     fun observersReceiveDatabaseChanges() = runBlocking {
-        withTimeout(5_000) {
+        withTimeout(5_000.milliseconds) {
             val accounts = async(start = CoroutineStart.UNDISPATCHED) {
                 users.observeUsers().first { it.isNotEmpty() }
             }
@@ -202,7 +204,7 @@ class RoomRepositoriesTest {
         ))
         mails.saveMails(bob.id, listOf(message(bob.id)))
 
-        assertEquals(setOf("new", "to myself"), mails.observeMails(alice.id, Folder.INBOX, unreadOnly = true).first().map { it.id.value }.toSet())
+        assertEquals(setOf("new", "to myself"), mails.observeMails(alice.id, Folder.INBOX, filter = MailFilter(unreadOnly = true)).first().map { it.id.value }.toSet())
 
         val inbox = FolderSource(alice.id, Folder.INBOX)
         val sent = FolderSource(alice.id, Folder.SENT)

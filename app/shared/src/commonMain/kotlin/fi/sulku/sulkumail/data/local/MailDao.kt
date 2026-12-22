@@ -22,10 +22,10 @@ interface MailDao {
     @Query(
         "SELECT userId, id, sender, recipients, subject, NULL AS body, receivedAtEpochMillis, cc, bcc, labels, threadId, " +
             "isRead, isStarred, preview, folder, NULL AS bodyHtml, attachments, NULL AS summary FROM mails " +
-            "WHERE userId = :userId AND folder = :folder AND (NOT :unreadOnly OR isRead = 0) " +
+            "WHERE userId = :userId AND folder = :folder AND (NOT :unreadOnly OR isRead = 0) AND (NOT :starredOnly OR isStarred) " +
             "ORDER BY receivedAtEpochMillis DESC, id LIMIT :limit"
     )
-    fun observeFolder(userId: UserId, folder: Folder, limit: Int, unreadOnly: Boolean): Flow<List<Mail>>
+    fun observeFolder(userId: UserId, folder: Folder, limit: Int, unreadOnly: Boolean, starredOnly: Boolean): Flow<List<Mail>>
 
     @Query(
         "SELECT userId, folders, COUNT(*) AS count FROM " +
