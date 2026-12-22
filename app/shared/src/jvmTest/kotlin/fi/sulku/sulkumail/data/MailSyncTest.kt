@@ -284,26 +284,25 @@ class MailSyncTest {
     }
 
     @Test
-    fun allSentMailIsDownloadedWhateverTheHistorySetting() = runBlocking {
-        val old = graphMail("old", received = "2001-01-01T00:00:00Z")
-        server.respond = { delta(1, old) }
-        sync(outlookId, Folder.INBOX)
-        sync(outlookId, Folder.SENT)
-        assertTrue(cached(outlookId, Folder.INBOX).isEmpty())
-        assertEquals(setOf("old"), cached(outlookId, Folder.SENT).keys)
+    fun allSentMailAndDraftsAreDownloadedWhateverTheHistorySetting() = runBlocking {
+        server.respond = { delta(1, graphMail("old", received = "2001-01-01T00:00:00Z")) }
+        Folder.entries.forEach { sync(outlookId, it) }
+        assertEquals(listOf(Folder.SENT, Folder.DRAFTS), Folder.entries.filter { "old" in cached(outlookId, it) })
 
         // Also when only the last month's was downloaded before.
         server.respond = ::gmailMailbox
-        labels += mapOf("old" to setOf("SENT"))
-        mails.saveSyncPoint(SyncPoint(gmailId, Folder.SENT, SyncWindow.MONTH, cursor = "100"))
-        server.requests.clear()
-        sync(gmailId, Folder.SENT)
-        assertEquals(setOf("old"), cached(gmailId, Folder.SENT).keys)
-        assertFalse(server.requests.any { "after:" in it.query })
+        labels += mapOf("sent" to setOf("SENT"), "draft" to setOf("DRAFT"))
+        for ((folder, id) in listOf(Folder.SENT to "sent", Folder.DRAFTS to "draft")) {
+            mails.saveSyncPoint(SyncPoint(gmailId, folder, SyncWindow.MONTH, cursor = "100"))
+            server.requests.clear()
+            sync(gmailId, folder)
+            assertEquals(setOf(id), cached(gmailId, folder).keys)
+            assertFalse(server.requests.any { "after:" in it.query })
 
-        server.requests.clear()
-        sync(gmailId, Folder.SENT)
-        assertEquals(listOf("/gmail/v1/users/me/history"), server.requests.map { it.path }) // Only once.
+            server.requests.clear()
+            sync(gmailId, folder)
+            assertEquals(listOf("/gmail/v1/users/me/history"), server.requests.map { it.path }) // Only once.
+        }
     }
 
     // Attachments

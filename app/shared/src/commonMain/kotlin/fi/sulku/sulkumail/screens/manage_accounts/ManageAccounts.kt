@@ -268,7 +268,7 @@ private fun SyncWindowDialog(current: SyncWindow, onSelect: (SyncWindow) -> Unit
             Column {
                 Text(
                     "How much mail from before you added this account to download. " +
-                        "Mail that arrives after that is always kept, and sent mail is always downloaded in full.",
+                        "Mail that arrives after that is always kept, and sent mail and drafts are always downloaded in full.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(8.dp))

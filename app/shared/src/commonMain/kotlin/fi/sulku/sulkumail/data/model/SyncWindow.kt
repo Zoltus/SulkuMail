@@ -18,5 +18,8 @@ enum class SyncWindow(val label: String, private val days: Int?) {
     fun since(addedAt: Instant): Instant? = days?.let { addedAt - it.days }
 }
 
-/** How much of [folder] to download. All sent mail: with a short window the folder is often empty. */
-fun User.syncWindowFor(folder: Folder): SyncWindow = if (folder == Folder.SENT) SyncWindow.ALL else syncWindow
+/** How much of [folder] to download. All sent mail and drafts: with a short window those folders are often empty. */
+fun User.syncWindowFor(folder: Folder): SyncWindow = when (folder) {
+    Folder.SENT, Folder.DRAFTS -> SyncWindow.ALL
+    Folder.INBOX, Folder.SPAM, Folder.TRASH -> syncWindow
+}
