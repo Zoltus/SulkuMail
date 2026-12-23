@@ -19,6 +19,9 @@
 # Koin annotations: generated modules.
 -keep class org.koin.ksp.generated.** { *; }
 
+# Comes with the JetBrains JDK and isn't used.
+-dontwarn com.jogamp.**
+
 -dontwarn org.slf4j.**
 -dontwarn javax.annotation.**
 
@@ -38,3 +41,11 @@
 
 # The encrypted database: its native code looks these classes up by name.
 -keep class org.sqlite.** { *; }
+
+# JavaFX (the HTML mail view) and its native code look classes up by name.
+-keep class javafx.** { *; }
+-keep class com.sun.javafx.** { *; }
+-keep class com.sun.glass.** { *; }
+-keep class com.sun.prism.** { *; }
+-keep class com.sun.scenario.** { *; }
+-keep class com.sun.webkit.** { *; }

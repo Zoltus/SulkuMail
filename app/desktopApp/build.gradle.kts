@@ -1,3 +1,4 @@
+import org.jetbrains.compose.desktop.application.dsl.AotMode
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -24,6 +25,9 @@ compose.desktop {
             optimize = false // ProGuard's optimiser breaks Navigation3 bytecode (VerifyError); shrinking stays on.
         }
 
+        // Faster start: packaging runs the app once to save its loaded classes, see AotTraining.kt.
+        buildTypes.release.aot { mode = AotMode.AotPrebuild }
+
         jvmArgs += listOf(
             "-Xms32m", // Java's default is 1/64 of the computer's memory.
             "-Xmx512m",
@@ -34,7 +38,6 @@ compose.desktop {
             "-XX:MaxHeapFreeRatio=20",
             "-XX:+UseCompactObjectHeaders", // needs Java 24 or newer
             "-XX:TieredStopAtLevel=1",
-            "-Xshare:auto",
             "-Dskiko.renderApi=SOFTWARE", // Draws Compose on the CPU: about 80 MB less memory, and lists scroll as smoothly.
         )
 
@@ -51,5 +54,13 @@ compose.desktop {
                 upgradeUuid = "6f1c2a7e-3b9d-4e2a-9c51-8d7f0b4a1e23"
             }
         }
+    }
+}
+
+// Java ignores the AOT cache if the time of a file has changed, and MSI installers round times to 2 seconds.
+// So they're rounded before the cache is made.
+tasks.matching { it.name == "createReleaseDistributableImpl" }.configureEach {
+    doLast {
+        outputs.files.asFileTree.forEach { it.setLastModified(it.lastModified() / 2000 * 2000) }
     }
 }
