@@ -10,12 +10,15 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.lifecycle.Lifecycle
 import fi.sulku.sulkumail.components.prepareHtmlView
+import fi.sulku.sulkumail.data.AUTOSTART_ARGUMENT
 import fi.sulku.sulkumail.di.initDesktopKoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
-fun main() {
+fun main(args: Array<String>) {
     System.setProperty("compose.scrolling.smooth.enabled", "false")
     // Lets menus and dialogs show on top of the mail view instead of behind it.
     System.setProperty("compose.interop.blending", "true")
@@ -24,12 +27,16 @@ fun main() {
     val openRequests = Channel<Unit>(Channel.CONFLATED)
     if (!isFirstInstance(onOpenAgain = { openRequests.trySend(Unit) })) return
     initDesktopKoin()
+    val startInTray = AUTOSTART_ARGUMENT in args && runBlocking { canStartInTray() }
     val windowMemory = WindowMemory()
     application {
         val windowState = remember { windowMemory.load() }
         val settings = rememberDesktopSettings()
-        var isOpen by remember { mutableStateOf(true) }
-        LaunchedEffect(Unit) { prepareHtmlView() }
+        var isOpen by remember { mutableStateOf(!startInTray) }
+        LaunchedEffect(Unit) {
+            snapshotFlow { isOpen }.first { it } // It uses memory that the tray alone doesn't need.
+            prepareHtmlView()
+        }
         // Also saved while running, so it's kept if the app is killed. The delay skips the steps of a drag.
         LaunchedEffect(windowState) {
             snapshotFlow {

@@ -21,8 +21,10 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.repositories.BackgroundSync
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.yield
 import org.koin.compose.koinInject
+import org.koin.mp.KoinPlatform
 import java.awt.Frame
 import java.awt.KeyboardFocusManager
 
@@ -33,10 +35,14 @@ fun rememberDesktopSettings(): DesktopSettings {
     return if (isTraySupported) koinInject<DesktopSettingsRepository>().settings.collectAsState(off).value else off
 }
 
-/** The tray icon, which also shows the notifications: it's there if [settings] has either of them on. */
+/** Whether the app can start without a window: only if there's a tray icon to open it from. */
+suspend fun canStartInTray(): Boolean =
+    isTraySupported && KoinPlatform.getKoin().get<DesktopSettingsRepository>().settings.first().hasTrayIcon
+
+/** The tray icon and the notifications, as chosen in [settings]. */
 @Composable
 fun ApplicationScope.MailTray(settings: DesktopSettings, onOpen: () -> Unit, onQuit: () -> Unit) {
-    if (!settings.notify && !settings.keepRunning) return
+    if (!settings.hasTrayIcon) return
     val state = rememberTrayState()
     Tray(TrayIcon, state, tooltip = "SulkuMail", onAction = onOpen) {
         Item("Open SulkuMail", onClick = onOpen)

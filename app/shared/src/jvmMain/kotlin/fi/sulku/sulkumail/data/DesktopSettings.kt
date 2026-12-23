@@ -13,7 +13,10 @@ data class DesktopSettings(
     val notify: Boolean = true,
     /** Closing the window leaves the app in the tray, fetching mail. */
     val keepRunning: Boolean = false,
-)
+) {
+    /** The tray icon also shows the notifications. */
+    val hasTrayIcon: Boolean get() = notify || keepRunning
+}
 
 @Single
 class DesktopSettingsRepository(@Provided private val storage: KSafe) {

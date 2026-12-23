@@ -132,6 +132,7 @@ kotlin {
         jvmMain.dependencies {
             implementation(libs.ktor.client.cio)
             implementation(libs.sqlite.jdbc.crypt)
+            implementation(libs.jna.platform) // Windows registry; FileKit and KSafe bring it anyway.
 
             // JavaFX WebView shows HTML mail on desktop. Its jars hold native code per OS, so the
             // build picks the current one; installers are built on each OS anyway.
