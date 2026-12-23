@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class AiSettings(
+    /** While off, nothing about AI shows but the switch in Settings. */
+    val isEnabled: Boolean = false,
     /** Up to the API version, e.g. `http://localhost:11434/v1`; `/chat/completions` is added. */
     val baseUrl: String = "http://localhost:11434/v1",
     val model: String = "qwen3.5:4b",

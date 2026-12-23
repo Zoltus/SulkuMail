@@ -7,6 +7,7 @@ import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.remote.ai.AiException
+import fi.sulku.sulkumail.data.repositories.AiSettingsRepository
 import fi.sulku.sulkumail.data.repositories.MailRepository
 import fi.sulku.sulkumail.data.repositories.MailSummaryRepository
 import fi.sulku.sulkumail.data.repositories.MailSyncRepository
@@ -41,6 +42,7 @@ class MailViewModel(
     private val userRepo: UserRepository,
     private val mailSync: MailSyncRepository,
     private val summaries: MailSummaryRepository,
+    aiSettings: AiSettingsRepository,
 ) : ViewModel() {
 
     /** Null until the cache is read, or once the mail is removed. */
@@ -49,6 +51,9 @@ class MailViewModel(
 
     val downloadState: StateFlow<SyncState>
         field = MutableStateFlow<SyncState>(SyncState.Idle)
+
+    val isAiEnabled: StateFlow<Boolean> =
+        aiSettings.isEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val summaryState: StateFlow<SyncState>
         field = MutableStateFlow<SyncState>(SyncState.Idle)

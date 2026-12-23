@@ -47,6 +47,7 @@ import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.AlertTriangle
 import compose.icons.feathericons.CheckCircle
 import compose.icons.feathericons.ChevronRight
+import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.Layers
 import compose.icons.feathericons.Plus
@@ -140,13 +141,16 @@ private fun AiSettingsSection(viewModel: AiSettingsViewModel = koinViewModel()) 
     // Not saveable: that would copy the key unencrypted into Android's saved screen state.
     val apiKey = remember(saved) { TextFieldState(saved.apiKey) }
     var instructions by rememberSaveable(saved) { mutableStateOf(saved.summaryInstructions) }
-    val edited = AiSettings(baseUrl, model, apiKey.text.toString(), instructions)
+    val edited = saved.copy(baseUrl = baseUrl, model = model, apiKey = apiKey.text.toString(), summaryInstructions = instructions)
 
     SettingsSection(
         title = "AI",
         description = "Use your own AI server with an OpenAI-compatible API, like Ollama on your computer. " +
             "Mail is sent only to this server.",
     ) {
+        SwitchRow(FeatherIcons.Cpu, "Use AI", saved.isEnabled) { on -> viewModel.save(saved.copy(isEnabled = on)) }
+        if (!saved.isEnabled) return@SettingsSection
+        RowDivider()
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
                 baseUrl, { baseUrl = it }, Modifier.fillMaxWidth(),

@@ -53,7 +53,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [ ] Search
 
 **AI** (your own server, nothing goes through SulkuMail)
-- [x] Settings for an OpenAI-compatible server, e.g. Ollama on your computer
+- [x] Settings for an OpenAI-compatible server, e.g. Ollama on your computer (off until you turn it on)
 - [x] Summarize a mail
 
 **User Interface**

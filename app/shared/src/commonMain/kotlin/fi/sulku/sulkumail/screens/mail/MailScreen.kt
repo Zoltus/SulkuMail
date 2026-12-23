@@ -84,6 +84,7 @@ fun MailScreen(
     val remoteContentRules by remoteContentViewModel.rules.collectAsStateWithLifecycle()
     val mail by viewModel.mail.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
+    val isAiEnabled by viewModel.isAiEnabled.collectAsStateWithLifecycle()
     val summaryState by viewModel.summaryState.collectAsStateWithLifecycle()
     val changeError by viewModel.changeError.collectAsStateWithLifecycle()
     val deleting by viewModel.deleting.collectAsStateWithLifecycle()
@@ -109,7 +110,7 @@ fun MailScreen(
                 IconButton(onClick = onBack) { Icon(FeatherIcons.ArrowLeft, contentDescription = "Back") }
                 if (subjectInBar) Subject(mail, maxLines = 1, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
                 mail?.let {
-                    if (it.body != null) {
+                    if (isAiEnabled && it.body != null) {
                         TextButton(
                             onClick = {
                                 showSummary = !showSummary
@@ -163,7 +164,7 @@ fun MailScreen(
                             AttachmentRow(attachment, attachmentSaves[attachment.id], onSave = { file -> viewModel.saveAttachment(attachment, file) })
                         }
                     }
-                    if (showSummary) Summary(it.summary, summaryState, onSummarize = viewModel::summarize, onClose = { showSummary = false })
+                    if (isAiEnabled && showSummary) Summary(it.summary, summaryState, onSummarize = viewModel::summarize, onClose = { showSummary = false })
                 }
             }
         }
