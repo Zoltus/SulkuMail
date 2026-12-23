@@ -1,13 +1,17 @@
 package fi.sulku.sulkumail
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.lifecycle.Lifecycle
 import fi.sulku.sulkumail.components.prepareHtmlView
 import fi.sulku.sulkumail.di.initDesktopKoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -16,10 +20,15 @@ fun main() {
     // Lets menus and dialogs show on top of the mail view instead of behind it.
     System.setProperty("compose.interop.blending", "true")
     if (isAotTraining) return runAotTraining()
+    // Asks to show the window: from the tray, or because the app was started again.
+    val openRequests = Channel<Unit>(Channel.CONFLATED)
+    if (!isFirstInstance(onOpenAgain = { openRequests.trySend(Unit) })) return
     initDesktopKoin()
     val windowMemory = WindowMemory()
     application {
         val windowState = remember { windowMemory.load() }
+        val settings = rememberDesktopSettings()
+        var isOpen by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { prepareHtmlView() }
         // Also saved while running, so it's kept if the app is killed. The delay skips the steps of a drag.
         LaunchedEffect(windowState) {
@@ -30,15 +39,26 @@ fun main() {
                 windowMemory.save(windowState)
             }
         }
+        fun quit() {
+            windowMemory.save(windowState)
+            exitApplication()
+        }
+        MailTray(settings, onOpen = { openRequests.trySend(Unit) }, onQuit = ::quit)
         Window(
-            onCloseRequest = {
-                windowMemory.save(windowState)
-                exitApplication()
-            },
+            onCloseRequest = { if (settings.keepRunning) isOpen = false else quit() },
             state = windowState,
+            visible = isOpen,
             title = "SulkuMail2026",
         ) {
-            App(fetchWhile = Lifecycle.State.CREATED) // Also while minimized.
+            LaunchedEffect(Unit) {
+                for (request in openRequests) {
+                    isOpen = true
+                    windowState.isMinimized = false
+                    window.isVisible = true // Right away, so it can come to the front.
+                    window.toFront()
+                }
+            }
+            App(fetchWhile = Lifecycle.State.CREATED) // Also while minimized or in the tray.
         }
     }
 }

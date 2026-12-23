@@ -76,6 +76,7 @@ fun SettingsScreen(
             CustomFoldersSection(customFolders, onNewFolder, onEditFolder)
             AiSettingsSection()
             RemoteContentSection()
+            DesktopSection()
         }
     }
 }
@@ -206,7 +207,7 @@ private fun AiSettingsSection(viewModel: AiSettingsViewModel = koinViewModel()) 
 
 /** A titled group of settings, with [content] on a panel of its own. */
 @Composable
-private fun SettingsSection(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsSection(title: String, description: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(
@@ -227,7 +228,7 @@ private fun SettingsSection(title: String, description: String, content: @Compos
 
 /** One line of a [SettingsSection], clickable if there's an [onClick]. */
 @Composable
-private fun SettingsRow(
+internal fun SettingsRow(
     icon: ImageVector,
     text: String,
     color: Color = MaterialTheme.colorScheme.onSurface,
@@ -268,7 +269,7 @@ private fun RowIcon(
 
 /** Fainter than the theme's dividers, which separate whole parts of the app. */
 @Composable
-private fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+internal fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
 @Composable
 private fun Message(

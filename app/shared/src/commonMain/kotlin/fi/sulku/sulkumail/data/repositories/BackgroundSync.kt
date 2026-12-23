@@ -1,10 +1,13 @@
 package fi.sulku.sulkumail.data.repositories
 
 import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.errorMessageOf
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.Single
@@ -18,6 +21,10 @@ class BackgroundSync(
     private val mails: MailRepository,
     private val mailSync: MailSyncRepository,
 ) {
+    /** Unread mail that just arrived in an account's inbox. */
+    val newMail: SharedFlow<List<Mail>>
+        field = MutableSharedFlow()
+
     /** Fetches now and then every [interval], until cancelled. Starts over when an account is added or changed. */
     suspend fun run(interval: Duration = 3.minutes) = users.observeUsers().collectLatest { accounts ->
         while (true) {
@@ -31,7 +38,10 @@ class BackgroundSync(
         for (folder in Folder.entries) {
             // Nobody is waiting for this, so a failure (offline) is only tried again next time.
             errorMessageOf("") {
-                if (folder == Folder.INBOX || mails.getSyncPoint(user.id, folder) != null) mailSync.sync(user, folder)
+                if (folder == Folder.INBOX || mails.getSyncPoint(user.id, folder) != null) {
+                    val arrived = mailSync.sync(user, folder)
+                    if (folder == Folder.INBOX && arrived.isNotEmpty()) newMail.emit(arrived)
+                }
             }
         }
     }

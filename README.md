@@ -41,8 +41,9 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Fetch Outlook mail
 - [x] Per-account setting for how much history to fetch
 - [x] Download only changes after the first fetch
-- [x] Background fetching while the app is open
-- [ ] Background fetching while the app is closed, and notifications
+- [x] Background fetching while the app is open, or in the tray on desktop
+- [x] New mail notifications on desktop
+- [ ] Background fetching while the app is closed and notifications on phones
 - [x] Read full mails (HTML)
 - [x] Download attachments
 - [x] Mark as read, star and delete

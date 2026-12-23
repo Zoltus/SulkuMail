@@ -21,8 +21,10 @@ import fi.sulku.sulkumail.data.repositories.BackgroundSync
 import fi.sulku.sulkumail.data.repositories.MailSyncRepository
 import fi.sulku.sulkumail.data.repositories.RoomMailRepository
 import fi.sulku.sulkumail.data.repositories.RoomUserRepository
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -359,6 +361,26 @@ class MailSyncTest {
         withTimeout(10_000) { mails.observeMails(carol.id, Folder.INBOX).first { it.isNotEmpty() } }
         next.cancelAndJoin()
         assertEquals(emptySet(), cached(gmailId, Folder.TRASH).keys) // Never opened.
+    }
+
+    @Test
+    fun onlyNewUnreadInboxMailIsAnnounced() = runBlocking {
+        val background = BackgroundSync(users, mails, sync)
+        val announced = Channel<List<String>>(Channel.UNLIMITED)
+        val collecting = launch(start = CoroutineStart.UNDISPATCHED) { background.newMail.collect { new -> announced.send(new.map { it.id.value }) } }
+        labels += mapOf("old" to setOf("INBOX", "UNREAD"))
+        server.respond = { if ("/users/me/" in it.path) gmailMailbox(it) else 500 to "{}" }
+        sync(gmailId) // The first download isn't news.
+        sync(gmailId, Folder.SENT)
+
+        labels += mapOf("old" to setOf("INBOX", "UNREAD", "STARRED"), "new" to setOf("INBOX", "UNREAD"), "read" to setOf("INBOX"), "sent" to setOf("SENT", "UNREAD"))
+        history = """{"historyId":"300","history":[{"id":"1","messagesAdded":[${listOf("old", "new", "read", "sent").joinToString { """{"message":{"id":"$it"}}""" }}]}]}"""
+        val job = launch(Dispatchers.Default) { background.run(interval = 100.milliseconds) }
+        assertEquals(listOf("new"), withTimeout(10_000) { announced.receive() })
+        delay(500.milliseconds)
+        assertTrue(announced.tryReceive().isFailure) // Once, though later rounds see it again.
+        job.cancelAndJoin()
+        collecting.cancelAndJoin()
     }
 
     // Attachments

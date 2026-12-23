@@ -5,6 +5,7 @@ import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.FolderSource
+import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.User
@@ -46,8 +47,10 @@ class MailSyncRepository(
      * Brings [folder]'s cached mail up to date with the server, as far back as
      * [syncWindowFor] says. After the first time, only what changed is downloaded. A sync of the same
      * folder already running is waited for first.
+     *
+     * Returns the unread mail that arrived since the last sync; none after a first or full download.
      */
-    suspend fun sync(user: User, folder: Folder) = folderLock(user, folder).withLock { syncNow(user, folder) }
+    suspend fun sync(user: User, folder: Folder): List<Mail> = folderLock(user, folder).withLock { syncNow(user, folder) }
 
     private suspend fun folderLock(user: User, folder: Folder) =
         folderLocksLock.withLock { folderLocks.getOrPut(FolderSource(user.id, folder)) { Mutex() } }
@@ -58,10 +61,11 @@ class MailSyncRepository(
         val last = mails.getSyncPoint(user.id, folder)
         val changes = last?.let { api.fetchChanges(accessToken, user.id, folder, since, it.cursor) }
         if (changes != null) {
+            val cachedIds = if (changes.mails.isEmpty()) emptySet() else mails.cachedIds(user.id, folder)
             mails.saveMails(user.id, changes.mails)
             mails.removeMails(user.id, folder, changes.removedIds)
             mails.saveSyncPoint(last.copy(cursor = changes.cursor))
-            if (last.window == window && last.isComplete) return@remote
+            if (last.window == window && last.isComplete) return@remote changes.mails.filter { !it.isRead && it.id !in cachedIds }
         }
 
         // The first fetch, one that was cut short, a changed window, or a cursor the provider has
@@ -75,6 +79,7 @@ class MailSyncRepository(
         )
         mails.removeMails(user.id, folder, mails.cachedIds(user.id, folder) - contents.ids)
         mails.saveSyncPoint(SyncPoint(user.id, folder, window, contents.cursor))
+        emptyList()
     }
 
     /** Downloads the mail's body and attachment details into the cache. */
