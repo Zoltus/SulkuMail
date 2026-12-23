@@ -44,8 +44,9 @@ android {
             // TODO before publishing: a real release key (then register its SHA-1 / hash with Google and Microsoft).
             // Until then the debug key, so release builds install and sign-in keeps working.
             signingConfig = signingConfigs.getByName("debug")
-           // TODO true later
-            isMinifyEnabled = false
+            // Leaves out unused code and pictures: half the size, and half the memory.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
