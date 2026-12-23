@@ -45,7 +45,14 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "SulkuMail"
             packageVersion = "1.0.0"
-            includeAllModules = true // avoid missing-JDK-module crashes (sqlite, TLS, etc.)
+            // The parts of Java to include. All of them would add the JetBrains JDK's Chromium browser (jcef).
+            // The first line is all of standard Java, the second is what `suggestRuntimeModules` finds on top of it,
+            // and the third is what it can't see: old mail encodings, date formats of all languages, screen readers.
+            modules(
+                "java.se",
+                "jdk.httpserver", "jdk.jfr", "jdk.jsobject", "jdk.security.auth", "jdk.unsupported", "jdk.unsupported.desktop", "jdk.xml.dom",
+                "jdk.charsets", "jdk.localedata", "jdk.accessibility",
+            )
 
             windows {
                 menu = true

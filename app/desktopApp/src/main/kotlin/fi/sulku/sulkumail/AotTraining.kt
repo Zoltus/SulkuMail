@@ -30,7 +30,7 @@ internal fun runAotTraining() {
         LaunchedEffect(Unit) {
             delay(5.seconds)
             showMail = true
-            delay(5.seconds)
+            delay(15.seconds) // The first web view can take seconds to start on a busy computer.
             exitApplication()
         }
         Window(onCloseRequest = ::exitApplication, title = "SulkuMail AOT training") {
