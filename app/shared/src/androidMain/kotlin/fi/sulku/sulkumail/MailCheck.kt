@@ -22,7 +22,6 @@ import fi.sulku.sulkumail.data.repositories.BackgroundSettingsRepository
 import fi.sulku.sulkumail.data.repositories.BackgroundSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.mp.KoinPlatform
@@ -34,7 +33,7 @@ private const val CHANNEL = "new-mail"
 /** Keeps the background mail check as chosen in Settings. Call when the app's process starts, after Koin. */
 fun startMailCheck(context: Context) {
     CoroutineScope(Dispatchers.Default).launch {
-        KoinPlatform.getKoin().get<BackgroundSettingsRepository>().settings.distinctUntilChanged().collect { schedule(context, it) }
+        KoinPlatform.getKoin().get<BackgroundSettingsRepository>().settings.collect { schedule(context, it) }
     }
 }
 
@@ -53,8 +52,11 @@ private fun schedule(context: Context, settings: BackgroundSettings) {
 /** Fetches new mail and tells about it. Android runs this even when the app is closed. */
 internal class MailCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val mails = withContext(WithoutScreens) { KoinPlatform.getKoin().get<BackgroundSync>().fetchInboxes() }
-        if (mails.isNotEmpty() && !isInFront()) notifyAbout(applicationContext, mails)
+        // Mail fetched now would never be told about; this way it is once notifications are allowed again.
+        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return Result.success()
+        withContext(WithoutScreens) {
+            KoinPlatform.getKoin().get<BackgroundSync>().fetchInboxes { if (!isInFront()) notifyAbout(applicationContext, it) }
+        }
         return Result.success()
     }
 
@@ -64,10 +66,9 @@ internal class MailCheckWorker(context: Context, params: WorkerParameters) : Cor
     }
 }
 
-@SuppressLint("MissingPermission") // Checked by areNotificationsEnabled.
+@SuppressLint("MissingPermission") // Checked before fetching.
 internal fun notifyAbout(context: Context, mails: List<Mail>) {
     val notifications = NotificationManagerCompat.from(context)
-    if (!notifications.areNotificationsEnabled()) return
     notifications.createNotificationChannel(
         NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT).setName("New mail").build()
     )

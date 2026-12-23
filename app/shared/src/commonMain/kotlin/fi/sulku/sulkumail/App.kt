@@ -37,6 +37,7 @@ import fi.sulku.sulkumail.screens.settings.SettingsScreen
 import fi.sulku.sulkumail.screens.start.StartScreen
 import fi.sulku.sulkumail.sidedrawer.SideDrawer
 import fi.sulku.sulkumail.theme.AppTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import org.koin.compose.koinInject
@@ -47,12 +48,15 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun App(fetchWhile: Lifecycle.State = Lifecycle.State.STARTED) {
     AppTheme {
-        StartScreen {
-            val backgroundSync = koinInject<BackgroundSync>()
-            val lifecycle = LocalLifecycleOwner.current.lifecycle
-            LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(fetchWhile) { backgroundSync.run() } }
-            NavigationRoot()
+        val start = koinViewModel<StartViewModel>()
+        val backgroundSync = koinInject<BackgroundSync>()
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        // Not inside StartScreen: a window that starts hidden in the tray isn't redrawn, so it wouldn't get there.
+        LaunchedEffect(lifecycle) {
+            start.state.first { it == StartState.Open }
+            lifecycle.repeatOnLifecycle(fetchWhile) { backgroundSync.run() }
         }
+        StartScreen(start) { NavigationRoot() }
     }
 }
 

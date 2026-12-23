@@ -61,7 +61,9 @@ fun ApplicationScope.MailTray(settings: BackgroundSettings, onOpen: () -> Unit, 
         val backgroundSync = koinInject<BackgroundSync>()
         val mails = koinInject<MailRepository>()
         LaunchedEffect(settings.notifyMinutes) {
-            state.notifyAbout(backgroundSync.newMail, settings.notifyMinutes.minutes) { mails.getMail(it.userId, it.id)?.isRead == false }
+            state.notifyAbout(backgroundSync.newMail, settings.notifyMinutes.minutes) {
+                mails.observeMail(it.userId, it.id, it.folder).first()?.isRead == false
+            }
         }
     }
 }
@@ -85,7 +87,7 @@ internal suspend fun TrayState.notifyAbout(newMail: Flow<List<Mail>>, every: Dur
         val mails = waiting.toList()
         waiting.clear()
         val unread = mails.filter { isUnread(it) }
-        if (unread.isEmpty()) continue
+        if (unread.isEmpty() || isInFront()) continue
         sendNotification(newMailText(unread).let { Notification(it.title, it.message) })
         delay(maxOf(every, 1.seconds)) // The tray loses one that's sent right after another.
     }

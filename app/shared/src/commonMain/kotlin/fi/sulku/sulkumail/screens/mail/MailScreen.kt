@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -68,8 +69,10 @@ import fi.sulku.sulkumail.navigation.Route
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -191,10 +194,16 @@ private fun MailContent(
 ) {
     var showRemoteOnce by rememberSaveable(mail.id.value) { mutableStateOf(false) }
     var remoteBarClosed by rememberSaveable(mail.id.value) { mutableStateOf(false) }
-    val remoteSites = remember(mail.bodyHtml) { mail.bodyHtml?.let(::remoteSites).orEmpty() }
+    // Searched in the background, for the same reason as in HtmlView. Null until that's done.
+    val remoteSites by produceState<Set<String>?>(null, mail.bodyHtml) {
+        value = withContext(Dispatchers.Default) { mail.bodyHtml?.let(::remoteSites).orEmpty() }
+    }
+    val hasRemoteContent by produceState(false, mail.bodyHtml) {
+        value = withContext(Dispatchers.Default) { mail.bodyHtml?.let(::hasRemoteContent) == true }
+    }
+    val sites = remoteSites.orEmpty()
     val remoteContent = if (showRemoteOnce) RemoteContent.All
-    else remoteContentRules?.allowedFor(mail, remoteSites) ?: RemoteContent.None
-    val hasRemoteContent = remember(mail.bodyHtml) { mail.bodyHtml != null && hasRemoteContent(mail.bodyHtml) }
+    else remoteContentRules?.allowedFor(mail, sites) ?: RemoteContent.None
     // Laying out a very long Text freezes the app, so long plain text goes to the web view too.
     val html = remember(mail.body, mail.bodyHtml) {
         mail.bodyHtml ?: mail.body?.takeIf { it.length > MAX_TEXT_LENGTH }?.let(::plainTextToHtml)
@@ -213,7 +222,7 @@ private fun MailContent(
                 }
             }
         }
-        val blockedSites = if (remoteContent is RemoteContent.Sites) remoteSites - remoteContent.hosts else remoteSites
+        val blockedSites = if (remoteContent is RemoteContent.Sites) sites - remoteContent.hosts else sites
         val somethingBlocked = when (remoteContent) {
             RemoteContent.None -> hasRemoteContent
             is RemoteContent.Sites -> blockedSites.isNotEmpty()
@@ -231,7 +240,9 @@ private fun MailContent(
         HorizontalDivider()
 
         val bodyModifier = Modifier.weight(1f).fillMaxWidth()
-        if (html != null) {
+        if (html != null && remoteSites == null) {
+            Spacer(bodyModifier)
+        } else if (html != null) {
             // The web view scrolls by itself, so it fills the rest of the screen.
             HtmlView(
                 html = html,

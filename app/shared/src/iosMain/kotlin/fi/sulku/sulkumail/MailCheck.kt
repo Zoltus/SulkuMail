@@ -7,7 +7,6 @@ import fi.sulku.sulkumail.data.repositories.BackgroundSync
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.mp.KoinPlatform
@@ -30,7 +29,7 @@ private val settings get() = KoinPlatform.getKoin().get<BackgroundSettingsReposi
 fun startMailCheck() {
     initIosKoin()
     BGTaskScheduler.sharedScheduler.registerForTaskWithIdentifier(TASK, usingQueue = null) { task -> task?.let(::checkMail) }
-    scope.launch { settings.distinctUntilChanged().collect(::schedule) }
+    scope.launch { settings.collect(::schedule) }
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -44,8 +43,7 @@ private fun schedule(settings: BackgroundSettings) {
 private fun checkMail(task: BGTask) {
     val job = scope.launch {
         schedule(settings.first()) // iOS runs a request only once.
-        val mails = KoinPlatform.getKoin().get<BackgroundSync>().fetchInboxes()
-        if (mails.isNotEmpty()) notifyAbout(mails)
+        KoinPlatform.getKoin().get<BackgroundSync>().fetchInboxes(::notifyAbout)
     }
     task.expirationHandler = { job.cancel() } // Out of time.
     job.invokeOnCompletion { task.setTaskCompletedWithSuccess(it == null) }

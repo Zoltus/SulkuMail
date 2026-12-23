@@ -1,10 +1,15 @@
 package fi.sulku.sulkumail.components
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import fi.sulku.sulkumail.data.model.RemoteContent
 import io.ktor.http.Url
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Shows an HTML mail in the platform's browser engine: Android WebView, iOS WKWebView, or
@@ -13,12 +18,17 @@ import io.ktor.http.encodeURLParameter
  * and where the mail was opened. Clicked links go to [onLink] instead of opening in the view.
  */
 @Composable
-expect fun HtmlView(
-    html: String,
-    remoteContent: RemoteContent,
-    onLink: (url: String) -> Unit,
-    modifier: Modifier = Modifier,
-)
+fun HtmlView(html: String, remoteContent: RemoteContent, onLink: (url: String) -> Unit, modifier: Modifier = Modifier) {
+    // In the background: with pictures inside, a mail is megabytes of text, and going through it freezes the app.
+    val page by produceState<String?>(null, html, remoteContent) {
+        value = withContext(Dispatchers.Default) { mailHtmlDocument(html, remoteContent) }
+    }
+    page?.let { PageView(it, remoteContent, onLink, modifier) } ?: Spacer(modifier)
+}
+
+/** Shows a [page] made by [mailHtmlDocument]. */
+@Composable
+internal expect fun PageView(page: String, remoteContent: RemoteContent, onLink: (url: String) -> Unit, modifier: Modifier)
 
 /**
  * The mail wrapped in a page that protects the reader. The APIs return the sender's HTML as is,

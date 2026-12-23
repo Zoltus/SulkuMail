@@ -385,8 +385,9 @@ class MailSyncTest {
         // A phone wakes the closed app to look once.
         labels += mapOf("later" to setOf("INBOX", "UNREAD"))
         history = """{"historyId":"400","history":[{"id":"2","messagesAdded":[{"message":{"id":"later"}}]}]}"""
-        assertEquals(listOf("later"), background.fetchInboxes().map { it.id.value })
-        assertEquals(emptyList(), background.fetchInboxes())
+        val told = mutableListOf<String>()
+        repeat(2) { background.fetchInboxes { new -> told += new.map { it.id.value } } }
+        assertEquals(listOf("later"), told)
     }
 
     // Attachments

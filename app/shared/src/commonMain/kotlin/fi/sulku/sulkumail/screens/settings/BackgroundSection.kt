@@ -12,6 +12,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,8 @@ internal fun BackgroundSection() {
         isForbidden = !allowed
         update { it.copy(notify = allowed) }
     }
+    // Silent while they're allowed. If that was taken away in the phone's settings, the switch shouldn't stay on.
+    LaunchedEffect(Unit) { if (settings.notify) askPermission() }
 
     SettingsSection(title = "Notifications and background", description = backgroundDescription) {
         if (notifyChoices.isNotEmpty()) {

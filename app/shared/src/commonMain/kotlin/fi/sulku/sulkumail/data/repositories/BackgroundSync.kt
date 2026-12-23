@@ -4,8 +4,6 @@ import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.errorMessageOf
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -36,9 +34,14 @@ class BackgroundSync(
         }
     }
 
-    /** Fetches every account's inbox once, for when a phone wakes the closed app. Returns the unread mail that arrived. */
-    suspend fun fetchInboxes(): List<Mail> = coroutineScope {
-        users.observeUsers().first().map { async { fetch(it, Folder.INBOX) } }.awaitAll().flatten()
+    /**
+     * Fetches every account's inbox once, for when a phone wakes the closed app. Hands each account's new
+     * unread mail to [tell] right away, as the phone may stop this while a slow account is still loading.
+     */
+    suspend fun fetchInboxes(tell: (List<Mail>) -> Unit) = coroutineScope {
+        users.observeUsers().first().forEach { user ->
+            launch { fetch(user, Folder.INBOX).let { if (it.isNotEmpty()) tell(it) } }
+        }
     }
 
     /** The inbox, and the folders opened before: the others may have years of mail nobody has asked for. */

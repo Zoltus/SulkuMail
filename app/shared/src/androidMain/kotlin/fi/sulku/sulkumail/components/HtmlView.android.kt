@@ -19,8 +19,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import fi.sulku.sulkumail.data.model.RemoteContent
 
 @Composable
-actual fun HtmlView(html: String, remoteContent: RemoteContent, onLink: (url: String) -> Unit, modifier: Modifier) {
-    val page = remember(html, remoteContent) { mailHtmlDocument(html, remoteContent) }
+internal actual fun PageView(page: String, remoteContent: RemoteContent, onLink: (url: String) -> Unit, modifier: Modifier) {
     val currentOnLink by rememberUpdatedState(onLink)
     var crashed by remember { mutableStateOf(false) }
     if (crashed) {
