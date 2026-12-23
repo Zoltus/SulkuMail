@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import fi.sulku.sulkumail.components.HtmlView
+import fi.sulku.sulkumail.components.prepareHtmlView
 import fi.sulku.sulkumail.data.model.RemoteContent
 import fi.sulku.sulkumail.di.initDesktopKoin
 import kotlinx.coroutines.delay
@@ -27,6 +28,7 @@ internal fun runAotTraining() {
     initDesktopKoin()
     application {
         var showMail by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { prepareHtmlView() }
         LaunchedEffect(Unit) {
             delay(5.seconds)
             showMail = true

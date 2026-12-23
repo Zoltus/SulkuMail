@@ -14,12 +14,16 @@ import javafx.scene.Scene
 import javafx.scene.input.ScrollEvent
 import javafx.scene.web.WebEngine
 import javafx.scene.web.WebView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.w3c.dom.Document
 import org.w3c.dom.Node
 import org.w3c.dom.events.EventListener
 import org.w3c.dom.events.EventTarget
 import org.w3c.dom.html.HTMLAnchorElement
 import org.w3c.dom.html.HTMLAreaElement
+import kotlin.time.Duration.Companion.seconds
 
 /** JavaFX's WebView (WebKit) inside a Swing panel, since Compose for desktop has no web view. */
 @Composable
@@ -36,6 +40,22 @@ actual fun HtmlView(html: String, remoteContent: RemoteContent, onLink: (url: St
 }
 
 /**
+ * Makes the first mail open faster: JavaFX and its fonts take over a second to start, so that's done
+ * in the background once the app has opened. Call it on the UI thread.
+ */
+suspend fun prepareHtmlView() {
+    delay(2.seconds)
+    withContext(Dispatchers.IO) {
+        try {
+            Platform.startup {}
+        } catch (_: IllegalStateException) {
+            // A mail was opened already, which started it.
+        }
+    }
+    MailWebPanels.prepare()
+}
+
+/**
  * Keeps one emptied web view for the next mail. WebKit doesn't give back all the memory of a closed
  * view, so making a new one for each mail would use more and more. Used on the UI thread only.
  */
@@ -43,6 +63,12 @@ internal object MailWebPanels {
     private var idle: MailWebPanel? = null
 
     fun take(): MailWebPanel = (idle ?: MailWebPanel()).also { idle = null }
+
+    fun prepare() {
+        if (idle != null) return
+        // An empty-looking page with a space, because fonts are loaded only for text.
+        idle = MailWebPanel().apply { show(mailHtmlDocument("&nbsp;", RemoteContent.None)) {} }
+    }
 
     fun giveBack(panel: MailWebPanel) {
         panel.clear()

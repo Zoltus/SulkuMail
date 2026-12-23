@@ -13,6 +13,7 @@ import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -70,6 +71,20 @@ class MailWebPanelsTest {
             if (alive <= 1) break
         }
         assertTrue(alive <= 1, "$alive of ${panels.size} closed mail views are still in memory")
+    }
+
+    @Test
+    fun aPreparedViewShowsTheNextMail() {
+        if (GraphicsEnvironment.isHeadless()) return
+        val other = MailWebPanels.take() // so there's none waiting
+        MailWebPanels.prepare()
+        val prepared = MailWebPanels.take()
+        assertNotSame(other, prepared)
+        val clicked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        prepared.open("first") { clicked += it }
+        prepared.clickLink()
+        MailWebPanels.giveBack(prepared)
+        assertEquals(listOf("https://first.com/"), clicked)
     }
 
     @Test

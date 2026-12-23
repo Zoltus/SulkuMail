@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import fi.sulku.sulkumail.components.prepareHtmlView
 import fi.sulku.sulkumail.di.initDesktopKoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -18,6 +19,7 @@ fun main() {
     val windowMemory = WindowMemory()
     application {
         val windowState = remember { windowMemory.load() }
+        LaunchedEffect(Unit) { prepareHtmlView() }
         // Also saved while running, so it's kept if the app is killed. The delay skips the steps of a drag.
         LaunchedEffect(windowState) {
             snapshotFlow {
