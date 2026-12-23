@@ -35,7 +35,6 @@ import compose.icons.feathericons.Eye
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.User
 import compose.icons.feathericons.X
-import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.RemoteContentRules
 import fi.sulku.sulkumail.data.model.emailOf
@@ -81,8 +80,8 @@ internal fun RemoteContentBar(
                         MenuRow(icon, text, onClick = { open = false; onClick() })
 
                     Choice(FeatherIcons.Eye, "Show in this mail only", onShowOnce)
-                    // Saved choices don't apply to spam, so only showing it once is offered.
-                    if (mail.folder != Folder.SPAM) {
+                    // Saved choices don't apply to these, so only showing it once is offered.
+                    if (!mail.mayBeFake) {
                         if (sites.isNotEmpty()) MenuHeading("Always allow site")
                         sites.forEach { site -> Choice(FeatherIcons.Globe, site) { allow(listOf(site)) } }
                         if (sites.size > 1) Choice(FeatherIcons.Check, "All ${sites.size} sites above") { allow(sites) }

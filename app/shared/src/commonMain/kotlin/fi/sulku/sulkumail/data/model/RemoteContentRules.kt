@@ -9,9 +9,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class RemoteContentRules(val senders: Set<String> = emptySet(), val sites: Set<String> = emptySet()) {
 
-    /** What [mail] may load from the [mailSites] it uses. Spam gets nothing: its sender is often faked. */
+    /** What [mail] may load from the [mailSites] it uses. Nothing if its sender [mayBeFake][Mail.mayBeFake]. */
     fun allowedFor(mail: Mail, mailSites: Set<String>): RemoteContent = when {
-        mail.folder == Folder.SPAM -> RemoteContent.None
+        mail.mayBeFake -> RemoteContent.None
         senderKey(mail) in senders -> RemoteContent.All
         else -> (mailSites intersect sites).let { if (it.isEmpty()) RemoteContent.None else RemoteContent.Sites(it) }
     }

@@ -66,6 +66,8 @@ class HtmlViewTest {
         assertEquals(setOf("news@shop.com"), trusted.senders)
         assertEquals(RemoteContent.All, trusted.allowedFor(mail, sites))
         assertEquals(RemoteContent.None, trusted.allowedFor(mail.copy(folder = Folder.SPAM), sites))
+        val failed = mail.copy(senderCheckFailed = true)
+        assertEquals(RemoteContent.None, trusted.copy(sites = sites).allowedFor(failed, sites))
     }
 
     @Test

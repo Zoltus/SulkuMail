@@ -52,4 +52,7 @@ data class Mail(
     val summary: String? = null,
     /** The mail service found that the sender's address may be faked. Known once [body] is downloaded. */
     @ColumnInfo(defaultValue = "0") val senderCheckFailed: Boolean = false,
-)
+) {
+    /** It may only look like it's from [sender], so what the user allows that sender doesn't apply. */
+    val mayBeFake: Boolean get() = folder == Folder.SPAM || senderCheckFailed
+}
