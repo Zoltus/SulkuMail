@@ -111,6 +111,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.sqlcipher.android)
             implementation(libs.ktor.client.android)
+            implementation(libs.androidx.webkit) // loads the browser engine that shows HTML mail without freezing the app
 
             // New mail while the app is closed: background work, notifications and asking to show them
             implementation(libs.androidx.work.runtime)
