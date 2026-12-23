@@ -372,6 +372,26 @@ class MailSyncTest {
         assertEquals(emptySet(), cached(gmailId, Folder.TRASH).keys) // Never opened.
     }
 
+    /** Gmail's changes cover the whole mailbox, so one answer is enough for all of the account's folders. */
+    @Test
+    fun gmailChangesAreDownloadedOncePerRound() = runBlocking {
+        server.respond = { if ("/users/me/" in it.path) gmailMailbox(it) else 500 to "{}" }
+        val opened = listOf(Folder.INBOX, Folder.SENT, Folder.SPAM)
+        labels += mapOf("moved" to setOf("INBOX"))
+        opened.forEach { sync(gmailId, it) }
+        server.requests.clear()
+
+        labels += mapOf("moved" to setOf("SPAM"), "new" to setOf("INBOX", "UNREAD"), "sent" to setOf("SENT"))
+        history = """{"historyId":"300","history":[{"id":"1","labelsAdded":[{"message":{"id":"moved"}}],"messagesAdded":[{"message":{"id":"new"}},{"message":{"id":"sent"}}]}]}"""
+        val job = launch(Dispatchers.Default) { BackgroundSync(users, mails, sync).run(interval = 1.hours) }
+        withTimeout(10_000) { while (opened.any { mails.getSyncPoint(gmailId, it)?.cursor != "300" }) delay(10.milliseconds) }
+        job.cancelAndJoin()
+
+        assertEquals(listOf(setOf("new"), setOf("sent"), setOf("moved")), opened.map { cached(gmailId, it).keys })
+        assertEquals(1, server.requests.count { it.path.endsWith("/history") })
+        assertEquals(listOf("moved", "new", "sent"), downloaded() - "delta") // Outlook's request
+    }
+
     @Test
     fun onlyNewUnreadInboxMailIsAnnounced() = runBlocking {
         val background = BackgroundSync(users, mails, sync)

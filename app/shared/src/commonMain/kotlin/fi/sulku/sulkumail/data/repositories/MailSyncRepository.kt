@@ -12,8 +12,10 @@ import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.syncWindowFor
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.MailApiException
+import fi.sulku.sulkumail.data.remote.MailChanges
 import fi.sulku.sulkumail.data.remote.gmail.GmailApi
 import fi.sulku.sulkumail.data.remote.graph.GraphApi
+import fi.sulku.sulkumail.data.remote.receivedSince
 import fi.sulku.sulkumail.data.remote.toMailApiException
 import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.NonCancellable
@@ -48,30 +50,37 @@ class MailSyncRepository(
      * [syncWindowFor] says. After the first time, only what changed is downloaded. A sync of the same
      * folder already running is waited for first.
      *
+     * To sync several of the account's folders in a row, give each call the same [downloaded]. It keeps the
+     * changes by the cursor they were asked with: Gmail's folders share them, so they're downloaded only once.
+     *
      * Returns the unread mail that arrived since the last sync; none after a first or full download.
      */
-    suspend fun sync(user: User, folder: Folder): List<Mail> = folderLock(user, folder).withLock { syncNow(user, folder) }
+    suspend fun sync(user: User, folder: Folder, downloaded: MutableMap<String, MailChanges> = mutableMapOf()): List<Mail> =
+        folderLock(user, folder).withLock { syncNow(user, folder, downloaded) }
 
     private suspend fun folderLock(user: User, folder: Folder) =
         folderLocksLock.withLock { folderLocks.getOrPut(FolderSource(user.id, folder)) { Mutex() } }
 
-    private suspend fun syncNow(user: User, folder: Folder) = remote(user) { api, accessToken ->
+    private suspend fun syncNow(user: User, folder: Folder, downloaded: MutableMap<String, MailChanges>) = remote(user) { api, accessToken ->
         val window = user.syncWindowFor(folder)
         val since = window.since(Instant.fromEpochMilliseconds(user.addedAtEpochMillis))
         val last = mails.getSyncPoint(user.id, folder)
-        val changes = last?.let { api.fetchChanges(accessToken, user.id, folder, since, it.cursor) }
+        val changes = last?.let { downloaded[it.cursor] ?: api.fetchChanges(accessToken, user.id, folder, it.cursor) }
         if (changes != null) {
-            val cachedIds = if (changes.mails.isEmpty()) emptySet() else mails.cachedIds(user.id, folder)
-            mails.saveMails(user.id, changes.mails)
-            mails.removeMails(user.id, folder, changes.removedIds)
+            downloaded[last.cursor] = changes
+            val changed = changes.mails.filter { it.folder == folder }.receivedSince(since)
+            val cachedIds = if (changed.isEmpty()) emptySet() else mails.cachedIds(user.id, folder)
+            mails.saveMails(user.id, changed)
+            mails.removeMails(user.id, folder, changes.changedIds - changed.map { it.id }.toSet())
             mails.saveSyncPoint(last.copy(cursor = changes.cursor))
-            if (last.window == window && last.isComplete) return@remote changes.mails.filter { !it.isRead && it.id !in cachedIds }
+            if (last.window == window && last.isComplete) return@remote changed.filter { !it.isRead && it.id !in cachedIds }
         }
 
         // The first fetch, one that was cut short, a changed window, or a cursor the provider has
         // forgotten. Without changes, cached mail may be out of date, so it's downloaded again too.
         val forgotten = last != null && changes == null
         val upToDateIds = if (changes == null) emptySet() else mails.cachedIds(user.id, folder)
+        downloaded.clear() // This can take minutes, so the next folder asks for the changes again.
         val contents = api.fetchFolder(
             accessToken, user.id, folder, since, upToDateIds,
             started = { if (!forgotten) mails.saveSyncPoint(SyncPoint(user.id, folder, window, it, isComplete = false)) },

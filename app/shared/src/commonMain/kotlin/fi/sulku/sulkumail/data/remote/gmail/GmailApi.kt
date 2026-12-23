@@ -7,10 +7,10 @@ import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.splitAddresses
-import fi.sulku.sulkumail.data.remote.FolderChanges
 import fi.sulku.sulkumail.data.remote.FolderContents
 import fi.sulku.sulkumail.data.remote.InlineImage
 import fi.sulku.sulkumail.data.remote.MailApi
+import fi.sulku.sulkumail.data.remote.MailChanges
 import fi.sulku.sulkumail.data.remote.allowSlowDownload
 import fi.sulku.sulkumail.data.remote.canShowInline
 import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
@@ -21,7 +21,6 @@ import fi.sulku.sulkumail.data.remote.htmlToText
 import fi.sulku.sulkumail.data.remote.inlineImageIds
 import fi.sulku.sulkumail.data.remote.mapNotNullParallel
 import fi.sulku.sulkumail.data.remote.nullOn
-import fi.sulku.sulkumail.data.remote.receivedSince
 import fi.sulku.sulkumail.data.remote.valuesOf
 import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
@@ -62,15 +61,14 @@ class GmailApi(private val http: HttpClient) : MailApi {
 
     /**
      * Gmail's history covers the whole mailbox and only tells which mails changed, so each one's
-     * current labels are read to see whether it's in [folder].
+     * current labels are read to see which folders it's in.
      */
     override suspend fun fetchChanges(
         accessToken: String,
         userId: UserId,
         folder: Folder,
-        since: Instant?,
         cursor: String,
-    ): FolderChanges? {
+    ): MailChanges? {
         val changedIds = linkedSetOf<MailId>()
         var pageToken: String? = null
         var historyId: String
@@ -90,10 +88,8 @@ class GmailApi(private val http: HttpClient) : MailApi {
         } while (pageToken != null)
 
         val mails = getHeaders(accessToken, changedIds)
-            .filter { it.isIn(folder) }
-            .map { it.toMail(userId, folder) }
-            .receivedSince(since)
-        return FolderChanges(changedIds, mails, cursor = historyId)
+            .flatMap { mail -> Folder.entries.filter { mail.isIn(it) }.map { mail.toMail(userId, it) } }
+        return MailChanges(changedIds, mails, cursor = historyId)
     }
 
     /** IDs of [folder]'s mail received since [since], newest first. */

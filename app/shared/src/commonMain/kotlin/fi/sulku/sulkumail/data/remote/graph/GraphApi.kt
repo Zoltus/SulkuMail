@@ -6,10 +6,10 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
-import fi.sulku.sulkumail.data.remote.FolderChanges
 import fi.sulku.sulkumail.data.remote.FolderContents
 import fi.sulku.sulkumail.data.remote.InlineImage
 import fi.sulku.sulkumail.data.remote.MailApi
+import fi.sulku.sulkumail.data.remote.MailChanges
 import fi.sulku.sulkumail.data.remote.allowSlowDownload
 import fi.sulku.sulkumail.data.remote.canShowInline
 import fi.sulku.sulkumail.data.remote.failedOutlookSenderCheck
@@ -73,9 +73,8 @@ class GraphApi(private val http: HttpClient) : MailApi {
         accessToken: String,
         userId: UserId,
         folder: Folder,
-        since: Instant?,
         cursor: String,
-    ): FolderChanges? {
+    ): MailChanges? {
         val changed = linkedMapOf<MailId, GraphMessage>()
         // Graph documents only "40X" for a forgotten delta link; 401, 403 and 429 mean other things.
         val newCursor = nullOn(HttpStatusCode.BadRequest, HttpStatusCode.NotFound, HttpStatusCode.Gone) {
@@ -85,8 +84,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
             // A read/unread change comes with nothing else, so the rest is read separately.
             .mapNotNullParallel(PARALLEL) { if (it.isComplete) it else getMessage(accessToken, it.id) }
             .map { it.toMail(userId, folder) }
-            .receivedSince(since)
-        return FolderChanges(changed.keys, mails, newCursor)
+        return MailChanges(changed.keys, mails, newCursor)
     }
 
     private fun deltaUrl(folder: Folder, since: Instant?) =

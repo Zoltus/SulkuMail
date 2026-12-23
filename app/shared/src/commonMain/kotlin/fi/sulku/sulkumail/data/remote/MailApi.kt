@@ -47,16 +47,16 @@ interface MailApi {
     ): FolderContents
 
     /**
-     * What changed in [folder] after [cursor], from an earlier [fetchFolder] or [fetchChanges].
-     * Null when the provider no longer remembers that far back; [fetchFolder] is needed again.
+     * What changed in [folder] after [cursor], from an earlier [fetchFolder] or [fetchChanges]. Gmail
+     * tells it for all folders at once. Null when the provider no longer remembers that far back;
+     * [fetchFolder] is needed again.
      */
     suspend fun fetchChanges(
         accessToken: String,
         userId: UserId,
         folder: Folder,
-        since: Instant?,
         cursor: String,
-    ): FolderChanges?
+    ): MailChanges?
 
     /** The mail's body (text, and HTML when it has one) and its attachments' details. */
     suspend fun fetchContent(accessToken: String, id: MailId): MailContent
@@ -82,10 +82,8 @@ internal fun List<MailHeader>.valuesOf(name: String): List<String> = filter { it
 /** The IDs of all the folder's mail in the requested range, and where [MailApi.fetchChanges] continues. */
 class FolderContents(val ids: Set<MailId>, val cursor: String)
 
-/** Everything that changed: [mails] are in the folder now, the other [changedIds] aren't. */
-class FolderChanges(changedIds: Set<MailId>, val mails: List<Mail>, val cursor: String) {
-    val removedIds: Set<MailId> = changedIds - mails.map { it.id }.toSet()
-}
+/** Everything that changed. [mails] has each changed mail once for every folder it's in now, so none for a deleted one. */
+class MailChanges(val changedIds: Set<MailId>, val mails: List<Mail>, val cursor: String)
 
 internal fun List<Mail>.receivedSince(since: Instant?): List<Mail> =
     if (since == null) this else filter { it.receivedAtEpochMillis >= since.toEpochMilliseconds() }

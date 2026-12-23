@@ -3,6 +3,7 @@ package fi.sulku.sulkumail.data.repositories
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.User
+import fi.sulku.sulkumail.data.remote.MailChanges
 import fi.sulku.sulkumail.errorMessageOf
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -46,17 +47,18 @@ class BackgroundSync(
 
     /** The inbox, and the folders opened before: the others may have years of mail nobody has asked for. */
     private suspend fun fetchAll(user: User) {
+        val downloaded = mutableMapOf<String, MailChanges>()
         for (folder in Folder.entries) {
-            val arrived = fetch(user, folder)
+            val arrived = fetch(user, folder, downloaded)
             if (folder == Folder.INBOX && arrived.isNotEmpty()) newMail.emit(arrived)
         }
     }
 
-    private suspend fun fetch(user: User, folder: Folder): List<Mail> {
+    private suspend fun fetch(user: User, folder: Folder, downloaded: MutableMap<String, MailChanges> = mutableMapOf()): List<Mail> {
         var arrived = emptyList<Mail>()
         // Nobody is waiting for this, so a failure (offline) is only tried again next time.
         errorMessageOf("") {
-            if (folder == Folder.INBOX || mails.getSyncPoint(user.id, folder) != null) arrived = mailSync.sync(user, folder)
+            if (folder == Folder.INBOX || mails.getSyncPoint(user.id, folder) != null) arrived = mailSync.sync(user, folder, downloaded)
         }
         return arrived
     }
