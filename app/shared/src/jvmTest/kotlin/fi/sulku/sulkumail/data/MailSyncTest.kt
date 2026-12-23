@@ -21,6 +21,8 @@ import fi.sulku.sulkumail.data.repositories.BackgroundSync
 import fi.sulku.sulkumail.data.repositories.MailSyncRepository
 import fi.sulku.sulkumail.data.repositories.RoomMailRepository
 import fi.sulku.sulkumail.data.repositories.RoomUserRepository
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -101,6 +103,13 @@ class MailSyncTest {
     /** The mails whose headers were downloaded since the last call. */
     private fun downloaded() = server.requests.map { it.path }.filter { "/messages/" in it }.map { it.substringAfterLast("/") }.sorted()
         .also { server.requests.clear() }
+
+    @Test
+    fun requestsReuseTheConnection() = runBlocking {
+        repeat(5) { server.http.get("http://localhost/").bodyAsText() }
+        assertEquals(5, server.requests.size)
+        assertEquals(1, server.connections.size)
+    }
 
     @Test
     fun gmailDownloadsOnlyChangesAfterTheFirstSync() = runBlocking {

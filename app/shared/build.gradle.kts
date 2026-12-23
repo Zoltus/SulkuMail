@@ -135,7 +135,7 @@ kotlin {
             implementation(libs.sqlite.bundled)
         }
         jvmMain.dependencies {
-            implementation(libs.ktor.client.cio)
+            implementation(libs.ktor.client.java)
             implementation(libs.sqlite.jdbc.crypt)
             implementation(libs.jna.platform) // Windows registry; FileKit and KSafe bring it anyway.
 

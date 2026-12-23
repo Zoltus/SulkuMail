@@ -14,6 +14,9 @@ class FakeRequest(val method: String, val path: String, val query: String, val b
 class FakeMailServer : AutoCloseable {
     val requests: MutableList<FakeRequest> = java.util.Collections.synchronizedList(mutableListOf())
 
+    /** The app's side of every connection it made. */
+    val connections: MutableSet<InetSocketAddress> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** The status and JSON to answer a request with. */
     var respond: (FakeRequest) -> Pair<Int, String> = { 200 to "" }
 
@@ -27,6 +30,7 @@ class FakeMailServer : AutoCloseable {
                 contentLength = exchange.requestHeaders.getFirst("Content-Length"),
             )
             requests += request
+            connections += exchange.remoteAddress
             val (status, json) = respond(request)
             exchange.responseHeaders.add("Content-Type", "application/json")
             exchange.sendResponseHeaders(status, if (json.isEmpty()) -1 else json.encodeToByteArray().size.toLong())

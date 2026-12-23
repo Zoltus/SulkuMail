@@ -7,7 +7,6 @@ import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
@@ -95,9 +94,9 @@ internal fun List<Mail>.receivedSince(since: Instant?): List<Mail> =
 internal suspend fun <T, R : Any> Iterable<T>.mapNotNullParallel(limit: Int, transform: suspend (T) -> R?): List<R> =
     chunked(limit).flatMap { chunk -> coroutineScope { chunk.map { async { transform(it) } }.awaitAll() } }.filterNotNull()
 
-/** A big file may take minutes, as long as data keeps coming; the engine's own limit can be 15 seconds. */
+/** A big file may take minutes; the usual limit can be 15 seconds. Desktop ignores the limit for a pause in the data. */
 internal fun HttpRequestBuilder.allowSlowDownload() = timeout {
-    requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+    requestTimeoutMillis = 10 * 60_000
     socketTimeoutMillis = 60_000
 }
 
