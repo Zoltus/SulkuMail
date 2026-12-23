@@ -50,7 +50,11 @@ internal class GraphFlag(val flagStatus: String? = null)
 internal class GraphMessageContent(
     val body: GraphBody? = null,
     val attachments: List<GraphAttachment> = emptyList(),
+    val internetMessageHeaders: List<GraphHeader> = emptyList(),
 )
+
+@Serializable
+internal class GraphHeader(val name: String, val value: String)
 
 /** [contentType] is `html` or `text`. */
 @Serializable

@@ -12,6 +12,7 @@ import fi.sulku.sulkumail.data.remote.InlineImage
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.allowSlowDownload
 import fi.sulku.sulkumail.data.remote.canShowInline
+import fi.sulku.sulkumail.data.remote.failedOutlookSenderCheck
 import fi.sulku.sulkumail.data.remote.fetch
 import fi.sulku.sulkumail.data.remote.htmlToText
 import fi.sulku.sulkumail.data.remote.inlineImageIds
@@ -120,7 +121,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
     override suspend fun fetchContent(accessToken: String, id: MailId): MailContent {
         val message: GraphMessageContent = http.fetch("$BASE/messages/${id.value}") {
             authorize(accessToken)
-            parameter("\$select", "body")
+            parameter("\$select", "body,internetMessageHeaders")
             parameter("\$expand", "attachments(\$select=id,name,contentType,size,isInline)")
         }
         val body = message.body
@@ -129,6 +130,9 @@ class GraphApi(private val http: HttpClient) : MailApi {
             text = html?.let(::htmlToText) ?: body?.content.orEmpty(),
             html = html,
             attachments = message.attachments.map { it.toAttachment() },
+            senderCheckFailed = failedOutlookSenderCheck(
+                message.internetMessageHeaders.filter { it.name.equals("Authentication-Results", ignoreCase = true) }.map { it.value },
+            ),
         )
         if (inlineImageIds(html).isEmpty()) return content
         val images = message.attachments.filter { it.isInline }.map { it.toAttachment() }.filter { it.canShowInline }

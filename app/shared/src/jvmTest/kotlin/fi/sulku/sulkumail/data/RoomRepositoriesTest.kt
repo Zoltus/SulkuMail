@@ -273,10 +273,11 @@ class RoomRepositoriesTest {
             RoomUserRepository(current.userDao()).createUser(alice)
             RoomMailRepository(current.mailDao()).run { saveMails(alice.id, listOf(message(alice.id))); saveSyncPoint(point) }
             current.close()
-            // Version 5 was the same without this column and index.
+            // Version 5 was the same without these columns and this index.
             BundledSQLiteDriver().open(path).apply {
                 execSQL("DROP INDEX index_mails_isRead_userId_id_folder")
                 execSQL("ALTER TABLE sync_points DROP COLUMN isComplete")
+                execSQL("ALTER TABLE mails DROP COLUMN senderCheckFailed")
                 execSQL("PRAGMA user_version = 5")
                 close()
             }

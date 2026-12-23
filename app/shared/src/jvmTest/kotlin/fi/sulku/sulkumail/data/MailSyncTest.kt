@@ -371,6 +371,31 @@ class MailSyncTest {
         assertEquals(shown to listOf("other.png"), mails.getMail(outlookId, id)?.let { m -> m.bodyHtml to m.attachments.map { it.name } })
     }
 
+    @Test
+    fun aFailedSenderCheckIsSavedAndKept() = runBlocking {
+        suspend fun failed(userId: UserId) = assertNotNull(mails.getMail(userId, id)).senderCheckFailed
+
+        cacheMail(gmailId)
+        server.respond = {
+            200 to """{"id":"m1","payload":{"mimeType":"text/plain","body":{"data":"SGk"},"headers":[
+                {"name":"Authentication-Results","value":"mx.google.com; dmarc=fail (p=NONE) header.from=bank.com"}]}}"""
+        }
+        sync.downloadContent(assertNotNull(users.getUser(gmailId)), id)
+        assertTrue(failed(gmailId))
+        cacheMail(gmailId) // A later sync brings the headers again, without the verdict.
+        assertTrue(failed(gmailId))
+
+        cacheMail(outlookId)
+        server.requests.clear()
+        server.respond = {
+            200 to """{"body":{"contentType":"text","content":"Hi"},"internetMessageHeaders":[
+                {"name":"Authentication-Results","value":"spf=fail; dmarc=fail action=none header.from=bank.com;compauth=fail reason=001"}]}"""
+        }
+        sync.downloadContent(assertNotNull(users.getUser(outlookId)), id)
+        assertTrue(failed(outlookId))
+        assertTrue("internetMessageHeaders" in server.requests.single().query)
+    }
+
     // Read, star and delete
 
     private val id = MailId("m1")

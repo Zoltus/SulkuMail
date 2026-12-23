@@ -50,4 +50,6 @@ data class Mail(
     @ColumnInfo(defaultValue = "[]") val attachments: List<Attachment> = emptyList(),
     /** AI summary of [body], kept so it's made only once. */
     val summary: String? = null,
+    /** The mail service found that the sender's address may be faked. Known once [body] is downloaded. */
+    @ColumnInfo(defaultValue = "0") val senderCheckFailed: Boolean = false,
 )

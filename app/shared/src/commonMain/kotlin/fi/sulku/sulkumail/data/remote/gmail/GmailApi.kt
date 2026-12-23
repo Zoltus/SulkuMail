@@ -15,6 +15,7 @@ import fi.sulku.sulkumail.data.remote.allowSlowDownload
 import fi.sulku.sulkumail.data.remote.canShowInline
 import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
 import fi.sulku.sulkumail.data.remote.decodeText
+import fi.sulku.sulkumail.data.remote.failedGmailSenderCheck
 import fi.sulku.sulkumail.data.remote.fetch
 import fi.sulku.sulkumail.data.remote.htmlToText
 import fi.sulku.sulkumail.data.remote.inlineImageIds
@@ -220,7 +221,12 @@ internal fun GmailPart.toContent(): MailContent {
     }
     val html = body("text/html")
     val attachments = parts.mapNotNull { it.toAttachment() }.filter { it.name.isNotEmpty() }
-    return MailContent(text = body("text/plain") ?: html?.let(::htmlToText).orEmpty(), html = html, attachments = attachments)
+    return MailContent(
+        text = body("text/plain") ?: html?.let(::htmlToText).orEmpty(),
+        html = html,
+        attachments = attachments,
+        senderCheckFailed = failedGmailSenderCheck(headers.filter { it.name.equals("Authentication-Results", ignoreCase = true) }.map { it.value }),
+    )
 }
 
 /** The attached images that [html] shows, by their Content-ID. */

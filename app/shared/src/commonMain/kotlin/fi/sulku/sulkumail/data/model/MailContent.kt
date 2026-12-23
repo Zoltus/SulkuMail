@@ -2,11 +2,15 @@ package fi.sulku.sulkumail.data.model
 
 import kotlinx.serialization.Serializable
 
-/** A downloaded message body: plain [text] (search, previews), [html] when the mail has it, and [attachments]. */
+/**
+ * A downloaded message body: plain [text] (search, previews), [html] when the mail has it, and [attachments].
+ * [senderCheckFailed] is the mail service's verdict on the sender's address.
+ */
 data class MailContent(
     val text: String,
     val html: String? = null,
     val attachments: List<Attachment> = emptyList(),
+    val senderCheckFailed: Boolean = false,
 )
 
 /** An attachment's details; the file itself is downloaded when it's saved. */

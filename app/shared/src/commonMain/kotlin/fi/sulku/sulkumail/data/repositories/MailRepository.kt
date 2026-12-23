@@ -73,7 +73,7 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
     override fun observeMail(userId: UserId, id: MailId, folder: Folder): Flow<Mail?> = mailDao.observeMail(userId, id, folder)
 
     override suspend fun saveContent(userId: UserId, id: MailId, content: MailContent) =
-        mailDao.setContent(userId, id, content.text, content.html, content.attachments)
+        mailDao.setContent(userId, id, content.text, content.html, content.attachments, content.senderCheckFailed)
 
     override suspend fun saveMails(userId: UserId, mails: List<Mail>) {
         require(userId.value.isNotBlank()) { "User ID must not be blank" }

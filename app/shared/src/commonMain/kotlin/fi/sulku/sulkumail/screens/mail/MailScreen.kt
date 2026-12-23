@@ -290,6 +290,13 @@ internal fun MailHeader(mail: Mail, modifier: Modifier = Modifier) {
                 modifier = Modifier.clickable { showAll = !showAll },
             )
         }
+        if (mail.senderCheckFailed) {
+            Text(
+                "This mail may not be from ${email.withoutDirectionMarks()}: it failed the sender check. Be careful with its links and files.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 }
 

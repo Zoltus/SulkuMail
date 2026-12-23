@@ -21,7 +21,7 @@ interface MailDao {
     /** For the list, so without the bodies and summaries: with images inside they can be megabytes each. */
     @Query(
         "SELECT userId, id, sender, recipients, subject, NULL AS body, receivedAtEpochMillis, cc, bcc, labels, threadId, " +
-            "isRead, isStarred, preview, folder, NULL AS bodyHtml, attachments, NULL AS summary FROM mails " +
+            "isRead, isStarred, preview, folder, NULL AS bodyHtml, attachments, NULL AS summary, senderCheckFailed FROM mails " +
             "WHERE userId = :userId AND folder = :folder AND (NOT :unreadOnly OR isRead = 0) AND (NOT :starredOnly OR isStarred) " +
             "ORDER BY receivedAtEpochMillis DESC, id LIMIT :limit"
     )
@@ -60,12 +60,23 @@ interface MailDao {
                 bodyHtml = cached.bodyHtml,
                 attachments = cached.attachments,
                 summary = cached.summary,
+                senderCheckFailed = cached.senderCheckFailed,
             )
         }
     )
 
-    @Query("UPDATE mails SET body = :body, bodyHtml = :bodyHtml, attachments = :attachments WHERE userId = :userId AND id = :id")
-    suspend fun setContent(userId: UserId, id: MailId, body: String, bodyHtml: String?, attachments: List<Attachment>)
+    @Query(
+        "UPDATE mails SET body = :body, bodyHtml = :bodyHtml, attachments = :attachments, senderCheckFailed = :senderCheckFailed " +
+            "WHERE userId = :userId AND id = :id"
+    )
+    suspend fun setContent(
+        userId: UserId,
+        id: MailId,
+        body: String,
+        bodyHtml: String?,
+        attachments: List<Attachment>,
+        senderCheckFailed: Boolean,
+    )
 
     @Query("UPDATE mails SET summary = :summary WHERE userId = :userId AND id = :id")
     suspend fun setSummary(userId: UserId, id: MailId, summary: String)
