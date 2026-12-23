@@ -262,7 +262,7 @@ private const val MAX_TEXT_LENGTH = 50_000
 @Composable
 internal fun MailHeader(mail: Mail, modifier: Modifier = Modifier) {
     var showAll by remember(mail.id) { mutableStateOf(false) }
-    val email = emailOf(mail.sender)
+    val email = emailOf(mail.sender).withoutDirectionMarks()
     val name = displayNameOf(mail.sender)
     val small = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -272,7 +272,7 @@ internal fun MailHeader(mail: Mail, modifier: Modifier = Modifier) {
                 Text(
                     buildAnnotatedString {
                         append(name)
-                        if (name != email) withStyle(small.toSpanStyle()) { append("  ${email.withoutDirectionMarks()}") }
+                        if (name != email) withStyle(small.toSpanStyle()) { append("  $email") }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -292,7 +292,7 @@ internal fun MailHeader(mail: Mail, modifier: Modifier = Modifier) {
         }
         if (mail.senderCheckFailed) {
             Text(
-                "This mail may not be from ${email.withoutDirectionMarks()}: it failed the sender check. Be careful with its links and files.",
+                "This mail may not be from $email: it failed the sender check. Be careful with its links and files.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )

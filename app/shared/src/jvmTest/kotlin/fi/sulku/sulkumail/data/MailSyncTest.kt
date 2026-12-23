@@ -17,11 +17,17 @@ import fi.sulku.sulkumail.data.model.emailOf
 import fi.sulku.sulkumail.data.remote.MailApiException
 import fi.sulku.sulkumail.data.remote.gmail.GmailApi
 import fi.sulku.sulkumail.data.remote.graph.GraphApi
+import fi.sulku.sulkumail.data.repositories.BackgroundSync
 import fi.sulku.sulkumail.data.repositories.MailSyncRepository
 import fi.sulku.sulkumail.data.repositories.RoomMailRepository
 import fi.sulku.sulkumail.data.repositories.RoomUserRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.io.encoding.Base64
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -32,6 +38,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Syncing and changing mail, from the HTTP requests to the local cache. */
 class MailSyncTest {
@@ -320,6 +328,37 @@ class MailSyncTest {
             sync(gmailId, folder)
             assertEquals(listOf("/gmail/v1/users/me/history"), server.requests.map { it.path }) // Only once.
         }
+    }
+
+    // In the background
+
+    @Test
+    fun theInboxAndOpenedFoldersAreFetchedInTheBackground() = runBlocking {
+        val background = BackgroundSync(users, mails, sync)
+        labels += mapOf("a" to setOf("INBOX"), "s" to setOf("SENT"), "t" to setOf("TRASH"))
+        // Outlook fails, which must not stop Gmail.
+        server.respond = { if ("/users/me/" in it.path) gmailMailbox(it) else 500 to "{}" }
+        sync(gmailId, Folder.SENT)
+
+        val job = launch(Dispatchers.Default) { background.run(interval = 100.milliseconds) }
+        withTimeout(10_000) { mails.observeMails(gmailId, Folder.INBOX).first { "a" in it.map { mail -> mail.id.value } } }
+        // Arrives later, with nothing opened or refreshed.
+        labels += mapOf("new" to setOf("INBOX"), "sent" to setOf("SENT"))
+        history = """{"historyId":"300","history":[{"id":"1","messagesAdded":[{"message":{"id":"new"}},{"message":{"id":"sent"}}]}]}"""
+        withTimeout(10_000) {
+            mails.observeMails(gmailId, Folder.INBOX).first { it.size == 2 }
+            mails.observeMails(gmailId, Folder.SENT).first { it.size == 2 }
+        }
+        job.cancelAndJoin()
+
+        // A new account's mail doesn't wait for the next round.
+        val next = launch(Dispatchers.Default) { background.run(interval = 1.hours) }
+        val carol = User(UserId("GOOGLE:carol"), MailProvider.GOOGLE, "carol@example.com", "Carol")
+        delay(500.milliseconds)
+        users.createUser(carol)
+        withTimeout(10_000) { mails.observeMails(carol.id, Folder.INBOX).first { it.isNotEmpty() } }
+        next.cancelAndJoin()
+        assertEquals(emptySet(), cached(gmailId, Folder.TRASH).keys) // Never opened.
     }
 
     // Attachments

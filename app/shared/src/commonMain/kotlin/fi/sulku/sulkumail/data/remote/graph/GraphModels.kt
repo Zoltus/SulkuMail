@@ -1,5 +1,6 @@
 package fi.sulku.sulkumail.data.remote.graph
 
+import fi.sulku.sulkumail.data.remote.MailHeader
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -50,11 +51,8 @@ internal class GraphFlag(val flagStatus: String? = null)
 internal class GraphMessageContent(
     val body: GraphBody? = null,
     val attachments: List<GraphAttachment> = emptyList(),
-    val internetMessageHeaders: List<GraphHeader> = emptyList(),
+    val internetMessageHeaders: List<MailHeader> = emptyList(),
 )
-
-@Serializable
-internal class GraphHeader(val name: String, val value: String)
 
 /** [contentType] is `html` or `text`. */
 @Serializable

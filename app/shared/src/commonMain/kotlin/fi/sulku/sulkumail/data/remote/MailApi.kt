@@ -20,6 +20,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.serialization.Serializable
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -71,6 +72,13 @@ interface MailApi {
     /** Moves the mail to the provider's trash; it isn't deleted permanently. */
     suspend fun moveToTrash(accessToken: String, id: MailId)
 }
+
+/** A mail header, as both services send it. */
+@Serializable
+internal class MailHeader(val name: String, val value: String)
+
+/** Every value of the header [name], topmost first. */
+internal fun List<MailHeader>.valuesOf(name: String): List<String> = filter { it.name.equals(name, ignoreCase = true) }.map { it.value }
 
 /** The IDs of all the folder's mail in the requested range, and where [MailApi.fetchChanges] continues. */
 class FolderContents(val ids: Set<MailId>, val cursor: String)

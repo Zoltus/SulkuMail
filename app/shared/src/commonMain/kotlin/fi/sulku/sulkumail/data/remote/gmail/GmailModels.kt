@@ -1,5 +1,6 @@
 package fi.sulku.sulkumail.data.remote.gmail
 
+import fi.sulku.sulkumail.data.remote.MailHeader
 import kotlinx.serialization.Serializable
 
 // JSON shapes of the Gmail API responses, only the fields the app reads.
@@ -50,7 +51,7 @@ internal class GmailMessage(
 internal class GmailPart(
     val mimeType: String? = null,
     val filename: String? = null,
-    val headers: List<GmailHeader> = emptyList(),
+    val headers: List<MailHeader> = emptyList(),
     val body: GmailBody? = null,
     val parts: List<GmailPart> = emptyList(),
 )
@@ -58,9 +59,6 @@ internal class GmailPart(
 /** Small bodies come as base64url [data]; files have an [attachmentId] to download separately. */
 @Serializable
 internal class GmailBody(val data: String? = null, val attachmentId: String? = null, val size: Long = 0)
-
-@Serializable
-internal class GmailHeader(val name: String, val value: String)
 
 /** Gmail keeps read and starred as labels. */
 @Serializable

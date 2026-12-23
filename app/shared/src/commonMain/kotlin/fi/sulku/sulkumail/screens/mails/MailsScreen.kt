@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -128,7 +130,12 @@ fun MailsScreen(
             )
         }
         key(shownMails.filter) { // starts from the top when the filter changes
-            LazyColumn(Modifier.fillMaxSize()) {
+            val listState = rememberLazyListState()
+            // The list keeps its place when mail comes in above it. At the top, that would hide the new mail.
+            SideEffect {
+                if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+            }
+            LazyColumn(Modifier.fillMaxSize(), listState) {
                 // Mail IDs are only unique within an account.
                 items(mails, key = { "${it.userId.value}/${it.id.value}" }) { mail ->
                     MailRow(mail, accountOf[mail.userId], onClick = { onOpen(mail) }, onStar = { viewModel.setStarred(mail, it) })

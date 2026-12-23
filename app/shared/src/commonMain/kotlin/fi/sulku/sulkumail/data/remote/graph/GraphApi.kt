@@ -19,6 +19,7 @@ import fi.sulku.sulkumail.data.remote.inlineImageIds
 import fi.sulku.sulkumail.data.remote.mapNotNullParallel
 import fi.sulku.sulkumail.data.remote.nullOn
 import fi.sulku.sulkumail.data.remote.receivedSince
+import fi.sulku.sulkumail.data.remote.valuesOf
 import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
@@ -130,9 +131,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
             text = html?.let(::htmlToText) ?: body?.content.orEmpty(),
             html = html,
             attachments = message.attachments.map { it.toAttachment() },
-            senderCheckFailed = failedOutlookSenderCheck(
-                message.internetMessageHeaders.filter { it.name.equals("Authentication-Results", ignoreCase = true) }.map { it.value },
-            ),
+            senderCheckFailed = failedOutlookSenderCheck(message.internetMessageHeaders.valuesOf("Authentication-Results")),
         )
         if (inlineImageIds(html).isEmpty()) return content
         val images = message.attachments.filter { it.isInline }.map { it.toAttachment() }.filter { it.canShowInline }

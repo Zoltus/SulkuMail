@@ -48,23 +48,18 @@ fun String.withoutDirectionMarks(): String = replace(directionMarks, "")
 
 private val directionMarks = Regex("""[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]""")
 
-/** All of [address] when a comment at its end has no start. */
+/** Read backwards. A bracket at the end that nothing opened isn't a comment, so then it's all kept. */
 private fun withoutCommentsAtEnd(address: String): String {
-    var end = address.trimEnd().length
-    while (end > 0 && address[end - 1] == ')') {
-        var depth = 0
-        var i = end
-        do {
-            if (--i < 0) return address.trim()
-            if (address[i] == ')' && !address.isEscaped(i)) depth++
-            if (address[i] == '(' && !address.isEscaped(i)) depth--
-        } while (depth > 0)
-        // An escaped bracket at the very end doesn't close anything.
-        if (i == end - 1) return address.trim()
-        end = i
-        while (end > 0 && address[end - 1].isWhitespace()) end--
+    var depth = 0
+    for (i in address.indices.reversed()) {
+        val c = address[i]
+        when {
+            c == ')' && !address.isEscaped(i) -> depth++
+            depth == 0 && !c.isWhitespace() -> return address.substring(0, i + 1).trim()
+            c == '(' && !address.isEscaped(i) -> depth--
+        }
     }
-    return address.substring(0, end).trim()
+    return address.trim()
 }
 
 /** Whether an odd number of backslashes comes before [index]. */

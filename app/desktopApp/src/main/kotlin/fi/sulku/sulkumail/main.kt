@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.lifecycle.Lifecycle
 import fi.sulku.sulkumail.components.prepareHtmlView
 import fi.sulku.sulkumail.di.initDesktopKoin
 import kotlinx.coroutines.delay
@@ -37,7 +38,7 @@ fun main() {
             state = windowState,
             title = "SulkuMail2026",
         ) {
-            App()
+            App(fetchWhile = Lifecycle.State.CREATED) // Also while minimized.
         }
     }
 }

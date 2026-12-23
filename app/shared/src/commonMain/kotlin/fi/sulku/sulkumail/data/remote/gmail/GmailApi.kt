@@ -22,6 +22,7 @@ import fi.sulku.sulkumail.data.remote.inlineImageIds
 import fi.sulku.sulkumail.data.remote.mapNotNullParallel
 import fi.sulku.sulkumail.data.remote.nullOn
 import fi.sulku.sulkumail.data.remote.receivedSince
+import fi.sulku.sulkumail.data.remote.valuesOf
 import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
@@ -225,7 +226,7 @@ internal fun GmailPart.toContent(): MailContent {
         text = body("text/plain") ?: html?.let(::htmlToText).orEmpty(),
         html = html,
         attachments = attachments,
-        senderCheckFailed = failedGmailSenderCheck(headers.filter { it.name.equals("Authentication-Results", ignoreCase = true) }.map { it.value }),
+        senderCheckFailed = failedGmailSenderCheck(headers.valuesOf("Authentication-Results")),
     )
 }
 
@@ -246,7 +247,7 @@ private fun GmailPart.toAttachment(): Attachment? = body?.attachmentId?.let {
 
 private fun GmailPart.flatten(): List<GmailPart> = listOf(this) + parts.flatMap { it.flatten() }
 
-private fun GmailPart.header(name: String) = headers.firstOrNull { it.name.equals(name, ignoreCase = true) }?.value
+private fun GmailPart.header(name: String) = headers.valuesOf(name).firstOrNull()
 
 /** The part's text in its own charset; Gmail has already undone the transfer encoding. */
 private fun GmailPart.decodedData(): String? {

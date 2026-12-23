@@ -1,0 +1,38 @@
+package fi.sulku.sulkumail.data.repositories
+
+import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.User
+import fi.sulku.sulkumail.errorMessageOf
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import org.koin.core.annotation.Single
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+
+/** Fetches every account's new mail again and again, so it shows up without opening or refreshing a folder. */
+@Single
+class BackgroundSync(
+    private val users: UserRepository,
+    private val mails: MailRepository,
+    private val mailSync: MailSyncRepository,
+) {
+    /** Fetches now and then every [interval], until cancelled. Starts over when an account is added or changed. */
+    suspend fun run(interval: Duration = 3.minutes) = users.observeUsers().collectLatest { accounts ->
+        while (true) {
+            coroutineScope { accounts.forEach { launch { fetch(it) } } }
+            delay(interval)
+        }
+    }
+
+    /** The inbox, and the folders opened before: the others may have years of mail nobody has asked for. */
+    private suspend fun fetch(user: User) {
+        for (folder in Folder.entries) {
+            // Nobody is waiting for this, so a failure (offline) is only tried again next time.
+            errorMessageOf("") {
+                if (folder == Folder.INBOX || mails.getSyncPoint(user.id, folder) != null) mailSync.sync(user, folder)
+            }
+        }
+    }
+}

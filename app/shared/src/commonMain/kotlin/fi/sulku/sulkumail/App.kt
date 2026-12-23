@@ -8,11 +8,15 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
@@ -21,6 +25,7 @@ import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDe
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
+import fi.sulku.sulkumail.data.repositories.BackgroundSync
 import fi.sulku.sulkumail.navigation.Route
 import fi.sulku.sulkumail.navigation.navigateTo
 import fi.sulku.sulkumail.screens.custom_folder.CustomFolderEditorScreen
@@ -34,13 +39,18 @@ import fi.sulku.sulkumail.sidedrawer.SideDrawer
 import fi.sulku.sulkumail.theme.AppTheme
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
+/** Fetches new mail while the app is at least in the [fetchWhile] state; by default, while it's on the screen. */
 @Preview
 @Composable
-fun App() {
+fun App(fetchWhile: Lifecycle.State = Lifecycle.State.STARTED) {
     AppTheme {
         StartScreen {
+            val backgroundSync = koinInject<BackgroundSync>()
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(fetchWhile) { backgroundSync.run() } }
             NavigationRoot()
         }
     }
