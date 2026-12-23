@@ -1,7 +1,6 @@
 package fi.sulku.sulkumail.screens.start
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,24 +10,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fi.sulku.sulkumail.StartState
 import fi.sulku.sulkumail.StartViewModel
-import kotlinx.coroutines.delay
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Shows [content] once the mail database is open. */
@@ -37,21 +29,8 @@ fun StartScreen(viewModel: StartViewModel = koinViewModel(), content: @Composabl
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val current = state) {
         StartState.Open -> content()
-        StartState.Opening -> Opening()
+        StartState.Opening -> Surface(Modifier.fillMaxSize()) {} // Over in a moment.
         is StartState.Failed -> OpeningFailed(current.message, onRetry = viewModel::open, onStartOver = viewModel::startOver)
-    }
-}
-
-/** Usually over in a moment. Encrypting an old database can take seconds, so then it shows that it's working. */
-@Composable
-private fun Opening() {
-    var isSlow by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(500)
-        isSlow = true
-    }
-    Surface(Modifier.fillMaxSize()) {
-        Box(contentAlignment = Alignment.Center) { if (isSlow) CircularProgressIndicator() }
     }
 }
 

@@ -2,7 +2,6 @@ package fi.sulku.sulkumail.data.local
 
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.SQLiteException
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.model.Folder
@@ -61,41 +60,12 @@ class EncryptedDriverTest {
     }
 
     @Test
-    fun anUnencryptedDatabaseIsEncryptedAndKept() {
-        fill(BundledSQLiteDriver())
-        assertTrue(isReadable())
-        File("${file.path}.encrypted").writeText("cut short") // An earlier try that failed.
-
-        assertEquals(listOf("Secret subject"), subjects())
-        assertFalse(isReadable())
-        assertFalse(File("${file.path}.encrypted").exists())
-    }
-
-    @Test
-    fun anEncryptedCopyIsUsedIfTheAppClosedBeforeRenamingIt() {
-        fill(BundledSQLiteDriver(), whileOpen = { File("${file.path}-wal").copyTo(File(directory, "old-wal")) })
-        assertTrue(file.delete())
-        fill(DesktopEncryptedDriver { testKey })
-        assertTrue(file.renameTo(File("${file.path}.encrypted")))
-        assertTrue(File(directory, "old-wal").renameTo(File("${file.path}-wal")))
-        assertEquals(listOf("Secret subject"), subjects())
-    }
-
-    @Test
     fun aLostKeyStartsOver() {
         fill(DesktopEncryptedDriver { testKey })
         val newKey = ByteArray(32) { 7 }
         assertEquals(emptyList(), subjects(newKey))
         fill(DesktopEncryptedDriver { newKey })
         assertEquals(listOf("Secret subject"), subjects(newKey))
-    }
-
-    @Test
-    fun errorsDoNotRevealTheKey() {
-        fill(BundledSQLiteDriver())
-        val error = assertFails { DesktopEncryptedDriver { testKey }.encrypt(file, File(directory, "missing/mail.db"), testKey) }
-        val hexKey = testKey.toHexString()
-        assertFalse(listOf(hexKey, hexKey.encodeToByteArray().toHexString()).any { it in error.stackTraceToString() })
     }
 
     /** E.g. the system's secret store is locked: that may pass, so nothing is thrown away. */

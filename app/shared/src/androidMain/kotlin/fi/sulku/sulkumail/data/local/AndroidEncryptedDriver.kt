@@ -18,14 +18,6 @@ internal class AndroidEncryptedDriver(loadKey: suspend () -> ByteArray) : Encryp
     override fun connect(fileName: String, key: ByteArray): SQLiteConnection =
         SQLCipherDriver(rawKey(key).encodeToByteArray(), null, null, true).open(fileName)
 
-    override fun encrypt(from: File, to: File, key: ByteArray) =
-        open(from, password = "").use { database ->
-            database.rawExecSQL("ATTACH DATABASE ? AS encrypted KEY ?", to.path, rawKey(key))
-            database.rawExecSQL("SELECT sqlcipher_export('encrypted')")
-            database.rawExecSQL("PRAGMA encrypted.user_version = ${database.version}") // not included in the export
-            database.rawExecSQL("DETACH DATABASE encrypted")
-        }
-
     override fun canRead(file: File, key: ByteArray): Boolean = try {
         // In the mode Room uses, or each start would switch the file to another mode and back.
         open(file, rawKey(key), SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING).close()

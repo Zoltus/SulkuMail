@@ -149,7 +149,6 @@ kotlin {
             implementation(libs.kotlin.test)
         }
         jvmTest.dependencies {
-            implementation(libs.sqlite.bundled) // makes unencrypted databases, like the app's first versions
             implementation(libs.kotlinx.coroutinesSwing)
         }
     }

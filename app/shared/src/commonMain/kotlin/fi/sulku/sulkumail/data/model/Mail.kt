@@ -1,7 +1,6 @@
 package fi.sulku.sulkumail.data.model
 
 import androidx.room.Index
-import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 
@@ -39,12 +38,12 @@ data class Mail(
     val isRead: Boolean = false,
     val isStarred: Boolean = false,
     /** Short text from the provider (Gmail snippet, Graph bodyPreview) for the inbox list. */
-    @ColumnInfo(defaultValue = "") val preview: String = "",
-    @ColumnInfo(defaultValue = "INBOX") val folder: Folder = Folder.INBOX,
+    val preview: String = "",
+    val folder: Folder = Folder.INBOX,
     /** Lightweight attachment metadata, known once [body] is downloaded. */
-    @ColumnInfo(defaultValue = "[]") val attachments: List<Attachment> = emptyList(),
+    val attachments: List<Attachment> = emptyList(),
     /** The mail service found that the sender's address may be faked. Known once [body] is downloaded. */
-    @ColumnInfo(defaultValue = "0") val senderCheckFailed: Boolean = false,
+    val senderCheckFailed: Boolean = false,
     // The long texts stay last: the database has to read past them to get to a column after them, which makes lists slow.
     /** AI summary of [body], kept so it's made only once. */
     val summary: String? = null,
