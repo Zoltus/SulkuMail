@@ -93,6 +93,8 @@ internal class MailWebPanel : JFXPanel() {
         Platform.runLater {
             view = WebView()
             engine.isJavaScriptEnabled = false
+            // "Open image in new window" in the right-click menu would load it even when it's blocked.
+            engine.setCreatePopupHandler { null }
             engine.documentProperty().addListener { _, _, document ->
                 if (document != null && page != null) {
                     takeLinkClicks(document, onLink)

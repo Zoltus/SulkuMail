@@ -12,6 +12,8 @@ import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.SyncWindow
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
+import fi.sulku.sulkumail.data.model.displayNameOf
+import fi.sulku.sulkumail.data.model.emailOf
 import fi.sulku.sulkumail.data.remote.MailApiException
 import fi.sulku.sulkumail.data.remote.gmail.GmailApi
 import fi.sulku.sulkumail.data.remote.graph.GraphApi
@@ -237,6 +239,21 @@ class MailSyncTest {
         server.requests.clear()
         sync(outlookId)
         assertEquals("token=2", server.requests.single().query)
+    }
+
+    /** Outlook sends the name apart from the address, and the sender chooses it. */
+    @Test
+    fun anOutlookNameCantPassForTheAddress() = runBlocking {
+        val names = listOf("Bank", """info@bank.com \"""", "info@bank.com> (", "info@bank.com")
+        server.respond = {
+            delta(1, *names.mapIndexed { i, name ->
+                graphMail("$i").dropLast(1) + ""","from":{"emailAddress":{"name":"$name","address":"evil@x.com"}}}"""
+            }.toTypedArray())
+        }
+        sync(outlookId)
+        val senders = cached(outlookId).values.sortedBy { it.id.value }.map { it.sender }
+        assertEquals(names.map { "evil@x.com" }, senders.map(::emailOf))
+        assertEquals(listOf("Bank", "evil@x.com", "evil@x.com", "evil@x.com"), senders.map(::displayNameOf))
     }
 
     @Test

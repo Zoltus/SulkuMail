@@ -204,11 +204,14 @@ class GraphApi(private val http: HttpClient) : MailApi {
         folder = folder,
     )
 
-    /** `Name <address>` like a mail header, or the bare address when there's no separate name. */
+    /**
+     * `"Name" <address>` like a mail header, or the bare address when there's no separate name. The sender
+     * chooses the name, so it's quoted: one like `info@bank.com (` would otherwise pass for the address.
+     */
     private fun GraphRecipient.display(): String {
         val address = emailAddress.address.orEmpty()
         val name = emailAddress.name
-        return if (name.isNullOrBlank() || name == address) address else "$name <$address>"
+        return if (name.isNullOrBlank() || name == address) address else "\"${name.filterNot { it == '"' || it == '\\' }}\" <$address>"
     }
 
     private companion object {

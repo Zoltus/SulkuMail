@@ -107,6 +107,18 @@ class HostileMailTest {
         }
     }
 
+    /** What "Open image in new window" in the right-click menu does. */
+    @Test
+    fun newWindowsArentOpened() {
+        if (GraphicsEnvironment.isHeadless()) return
+        val panel = MailWebPanel()
+        panel.show(mailHtmlDocument("Hi", RemoteContent.None)) {}
+        Thread.sleep(500)
+        script(panel, "window.open('$url/image')")
+        Thread.sleep(500)
+        assertEquals(emptyList(), requests)
+    }
+
     @Test
     fun formsArentSent() {
         if (GraphicsEnvironment.isHeadless()) return

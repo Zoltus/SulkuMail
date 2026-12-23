@@ -63,6 +63,7 @@ import fi.sulku.sulkumail.data.model.RemoteContent
 import fi.sulku.sulkumail.data.model.RemoteContentRules
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.model.emailOf
+import fi.sulku.sulkumail.data.model.withoutDirectionMarks
 import fi.sulku.sulkumail.navigation.Route
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
@@ -271,7 +272,7 @@ internal fun MailHeader(mail: Mail, modifier: Modifier = Modifier) {
                 Text(
                     buildAnnotatedString {
                         append(name)
-                        if (name != email) withStyle(small.toSpanStyle()) { append("  $email") }
+                        if (name != email) withStyle(small.toSpanStyle()) { append("  ${email.withoutDirectionMarks()}") }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )

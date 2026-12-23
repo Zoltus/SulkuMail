@@ -38,7 +38,18 @@ class MailParsingTest {
         disguised.forEach { assertEquals("evil@x.com", emailOf(it), it) }
         assertEquals("Bank", displayNameOf("Bank <evil@x.com> (<good@bank.com>)"))
         assertEquals("evil@x.com", displayNameOf("\"good@bank.com\" <evil@x.com>"))
-        assertEquals("\"unclosed <a@b.com>", emailOf("\"unclosed <a@b.com>"))
+        // Lone quotes and brackets, in the name and in a comment after the address.
+        listOf(
+            "\"unclosed <evil@x.com>",
+            "good@bank.com \" <evil@x.com>",
+            "good@bank.com> ( <evil@x.com>",
+            "<good@bank.com>\" <evil@x.com> (\")",
+            "\" <evil@x.com> (\"<good@bank.com>)",
+            "good@bank.com <evil@x.com> (a (b) \\) <good@bank.com>) (c)",
+        ).forEach { assertEquals("evil@x.com", emailOf(it), it) }
+        assertEquals("<good@bank.com> x)", emailOf("<good@bank.com> x)"))
+        assertEquals("evil@x.com", displayNameOf("good\uFF20bank.com <evil@x.com>"))
+        assertEquals("Bank", displayNameOf("Bank\u202E <moc.knab@evil.com>"))
     }
 
     @Test

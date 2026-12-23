@@ -48,7 +48,7 @@ class MailContentTest {
     fun hostileTextDoesntFreezeTheApp() {
         val length = 2_000_000
         val time = measureTime {
-            for (part in listOf("<", "<!--", "<style>", "<li ", "<br ", "</p ", "&", "<link ", "src=", "cid:", "\"", "(")) {
+            for (part in listOf("<", "<!--", "<style>", "<li ", "<br ", "</p ", "&", "<link ", "src=", "cid:", "\"", "(", ")", "()", "\\)")) {
                 val text = part.repeat(length / part.length)
                 htmlToText(text)
                 hasRemoteContent(text)
@@ -154,7 +154,7 @@ class MailContentTest {
     @Test
     fun filesThatCanRunProgramsAreRisky() {
         fun isRisky(name: String) = Attachment("id", name, "", 0).isRisky
-        listOf("invoice.pdf.exe", "photo.SCR", "report.docm", "sign in.html", "run.bat. ", "prices.xll", "notes.one", "office.rdp")
+        listOf("invoice.pdf.exe", "photo.SCR", "report.docm", "sign in.html", "run.bat. ", "prices.xll", "notes.one", "office.rdp", "invoice.zip", "old.doc", "a.settingcontent-ms")
             .forEach { assertTrue(isRisky(it), it) }
         listOf("invoice.pdf", "photo.jpg", "report.docx", "exe", "notes").forEach { assertFalse(isRisky(it), it) }
     }
@@ -167,5 +167,8 @@ class MailContentTest {
         assertEquals("report_fdp.exe", fileName("report\u202Efdp.exe"))
         assertEquals("attachment", fileName(" .. "))
         assertEquals("report.pdf .exe", fileName("report.pdf" + " \u00A0".repeat(50) + ".exe"))
+        assertEquals("report.pdf .exe", fileName("report.pdf" + "\u3164\u2800".repeat(50) + ".exe"))
+        val long = Attachment("id", "x".repeat(1000) + ".exe", "", 0)
+        assertTrue(long.fileName.length < 200 && long.isRisky)
     }
 }
