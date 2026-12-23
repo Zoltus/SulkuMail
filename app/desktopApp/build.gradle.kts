@@ -25,10 +25,17 @@ compose.desktop {
         }
 
         jvmArgs += listOf(
+            "-Xms32m", // Java's default is 1/64 of the computer's memory.
             "-Xmx512m",
-            "-XX:+UseSerialGC",
+            // G1 gives memory back while the app is idle; SerialGC only does when the heap fills up.
+            "-XX:+UseG1GC",
+            "-XX:G1PeriodicGCInterval=30000",
+            "-XX:MinHeapFreeRatio=10",
+            "-XX:MaxHeapFreeRatio=20",
+            "-XX:+UseCompactObjectHeaders", // needs Java 24 or newer
             "-XX:TieredStopAtLevel=1",
             "-Xshare:auto",
+            "-Dskiko.renderApi=SOFTWARE", // Draws Compose on the CPU: about 80 MB less memory, and lists scroll as smoothly.
         )
 
         nativeDistributions {

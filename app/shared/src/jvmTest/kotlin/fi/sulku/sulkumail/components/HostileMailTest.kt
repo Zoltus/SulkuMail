@@ -33,8 +33,8 @@ class HostileMailTest {
     private fun open(html: String, remoteContent: RemoteContent = RemoteContent.None): String {
         requests.clear()
         opened.clear()
-        val panel = MailWebPanel { opened += it }
-        panel.show(mailHtmlDocument(html, remoteContent))
+        val panel = MailWebPanel()
+        panel.show(mailHtmlDocument(html, remoteContent)) { opened += it }
         Thread.sleep(500)
         script(panel, "document.getElementById('click')?.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}))")
         Thread.sleep(500)

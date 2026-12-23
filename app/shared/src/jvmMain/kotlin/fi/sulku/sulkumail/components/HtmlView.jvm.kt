@@ -1,6 +1,7 @@
 package fi.sulku.sulkumail.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -25,30 +26,53 @@ import org.w3c.dom.html.HTMLAreaElement
 actual fun HtmlView(html: String, remoteContent: RemoteContent, onLink: (url: String) -> Unit, modifier: Modifier) {
     val page = remember(html, remoteContent) { mailHtmlDocument(html, remoteContent) }
     val currentOnLink by rememberUpdatedState(onLink)
+    val panel = remember { MailWebPanels.take() }
+    DisposableEffect(panel) { onDispose { MailWebPanels.giveBack(panel) } }
     SwingPanel(
         modifier = modifier,
-        factory = { MailWebPanel(onLink = { currentOnLink(it) }) },
-        update = { it.show(page) },
+        factory = { panel },
+        update = { it.show(page) { url -> currentOnLink(url) } },
     )
+}
+
+/**
+ * Keeps one emptied web view for the next mail. WebKit doesn't give back all the memory of a closed
+ * view, so making a new one for each mail would use more and more. Used on the UI thread only.
+ */
+internal object MailWebPanels {
+    private var idle: MailWebPanel? = null
+
+    fun take(): MailWebPanel = (idle ?: MailWebPanel()).also { idle = null }
+
+    fun giveBack(panel: MailWebPanel) {
+        panel.clear()
+        if (idle == null) idle = panel
+    }
 }
 
 /**
  * Everything touching the WebView runs on the JavaFX thread, whose queue keeps the order:
  * creating it always comes before the first [show].
  */
-internal class MailWebPanel(private val onLink: (String) -> Unit) : JFXPanel() {
-    internal lateinit var engine: WebEngine
+internal class MailWebPanel : JFXPanel() {
+    internal lateinit var view: WebView
         private set
-    private var page: String? = null
+    internal val engine: WebEngine get() = view.engine
+    private var page: String? = null // null while no mail is shown
+    private var onLink: (String) -> Unit = {}
 
     init {
         // Otherwise JavaFX shuts down when the last mail view closes and can't be started again.
         Platform.setImplicitExit(false)
         Platform.runLater {
-            val view = WebView()
-            engine = view.engine
+            view = WebView()
             engine.isJavaScriptEnabled = false
-            engine.documentProperty().addListener { _, _, document -> document?.let(::takeLinkClicks) }
+            engine.documentProperty().addListener { _, _, document ->
+                if (document != null && page != null) {
+                    takeLinkClicks(document, onLink)
+                    view.isVisible = true
+                }
+            }
             // Nothing else should leave the mail. If something still does, the view is emptied, and
             // the page is never opened in the browser: that must take a click.
             engine.locationProperty().addListener { _, _, url ->
@@ -59,8 +83,11 @@ internal class MailWebPanel(private val onLink: (String) -> Unit) : JFXPanel() {
         }
     }
 
-    /** Hands clicked links out before WebKit follows them. Right-clicking one would offer to open it here. */
-    private fun takeLinkClicks(document: Document) {
+    /**
+     * Hands clicked links out before WebKit follows them. Right-clicking one would offer to open it here.
+     * The listener must not use this panel: WebKit holds on to it, so a closed panel would never be freed.
+     */
+    private fun takeLinkClicks(document: Document, onLink: (String) -> Unit) {
         val listener = EventListener { event ->
             val link = generateSequence(event.target as? Node) { it.parentNode }
                 .firstOrNull { it.nodeName.lowercase() in linkTags } ?: return@EventListener
@@ -94,10 +121,20 @@ internal class MailWebPanel(private val onLink: (String) -> Unit) : JFXPanel() {
         val linkTags = setOf("a", "area")
     }
 
-    fun show(newPage: String) = Platform.runLater {
+    /** Shows a mail. Links clicked in it go to [onLink]. */
+    fun show(newPage: String, onLink: (String) -> Unit) = Platform.runLater {
         if (newPage != page) {
             page = newPage
+            this.onLink = onLink
             engine.loadContent(newPage)
         }
+    }
+
+    /** Empties the view, so it can be freed or show another mail. */
+    fun clear() = Platform.runLater {
+        page = null
+        onLink = {}
+        view.isVisible = false // Emptying takes a moment, and the next mail must not start with this one showing.
+        engine.loadContent("")
     }
 }
