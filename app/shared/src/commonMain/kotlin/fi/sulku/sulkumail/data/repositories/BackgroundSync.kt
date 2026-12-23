@@ -4,11 +4,14 @@ import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.errorMessageOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.Single
 import kotlin.time.Duration
@@ -28,21 +31,30 @@ class BackgroundSync(
     /** Fetches now and then every [interval], until cancelled. Starts over when an account is added or changed. */
     suspend fun run(interval: Duration = 3.minutes) = users.observeUsers().collectLatest { accounts ->
         while (true) {
-            coroutineScope { accounts.forEach { launch { fetch(it) } } }
+            coroutineScope { accounts.forEach { launch { fetchAll(it) } } }
             delay(interval)
         }
     }
 
+    /** Fetches every account's inbox once, for when a phone wakes the closed app. Returns the unread mail that arrived. */
+    suspend fun fetchInboxes(): List<Mail> = coroutineScope {
+        users.observeUsers().first().map { async { fetch(it, Folder.INBOX) } }.awaitAll().flatten()
+    }
+
     /** The inbox, and the folders opened before: the others may have years of mail nobody has asked for. */
-    private suspend fun fetch(user: User) {
+    private suspend fun fetchAll(user: User) {
         for (folder in Folder.entries) {
-            // Nobody is waiting for this, so a failure (offline) is only tried again next time.
-            errorMessageOf("") {
-                if (folder == Folder.INBOX || mails.getSyncPoint(user.id, folder) != null) {
-                    val arrived = mailSync.sync(user, folder)
-                    if (folder == Folder.INBOX && arrived.isNotEmpty()) newMail.emit(arrived)
-                }
-            }
+            val arrived = fetch(user, folder)
+            if (folder == Folder.INBOX && arrived.isNotEmpty()) newMail.emit(arrived)
         }
+    }
+
+    private suspend fun fetch(user: User, folder: Folder): List<Mail> {
+        var arrived = emptyList<Mail>()
+        // Nobody is waiting for this, so a failure (offline) is only tried again next time.
+        errorMessageOf("") {
+            if (folder == Folder.INBOX || mails.getSyncPoint(user.id, folder) != null) arrived = mailSync.sync(user, folder)
+        }
+        return arrived
     }
 }

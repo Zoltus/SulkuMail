@@ -42,9 +42,10 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Per-account setting for how much history to fetch
 - [x] Download only changes after the first fetch
 - [x] Background fetching while the app is open, or in the tray on desktop
-- [x] New mail notifications on desktop
-- [x] Start with Windows, in the tray
-- [ ] Background fetching while the app is closed and notifications on phones
+- [x] New mail notifications on desktop and Android, as often as you choose
+- [x] Start with the computer, in the tray
+- [x] Background fetching while the app is closed on Android
+- [ ] Background fetching and notifications on iOS (written, but signing in comes first)
 - [x] Read full mails (HTML)
 - [x] Download attachments
 - [x] Mark as read, star and delete

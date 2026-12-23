@@ -31,7 +31,7 @@ fun main(args: Array<String>) {
     val windowMemory = WindowMemory()
     application {
         val windowState = remember { windowMemory.load() }
-        val settings = rememberDesktopSettings()
+        val settings = rememberBackgroundSettings()
         var isOpen by remember { mutableStateOf(!startInTray) }
         LaunchedEffect(Unit) {
             snapshotFlow { isOpen }.first { it } // It uses memory that the tray alone doesn't need.

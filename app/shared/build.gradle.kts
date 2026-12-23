@@ -112,6 +112,11 @@ kotlin {
             implementation(libs.sqlcipher.android)
             implementation(libs.ktor.client.android)
 
+            // New mail while the app is closed: background work, notifications and asking to show them
+            implementation(libs.androidx.work.runtime)
+            implementation(libs.androidx.core.ktx)
+            implementation(libs.androidx.activity.compose)
+
             // Google: Credential Manager account picker + Gmail scope consent
             implementation(libs.android.credentials)
             implementation(libs.androidx.credentials.play.services)

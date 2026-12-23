@@ -15,33 +15,42 @@ import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.TrayState
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
-import fi.sulku.sulkumail.data.DesktopSettings
-import fi.sulku.sulkumail.data.DesktopSettingsRepository
+import fi.sulku.sulkumail.data.model.BackgroundSettings
 import fi.sulku.sulkumail.data.model.Mail
-import fi.sulku.sulkumail.data.model.displayNameOf
+import fi.sulku.sulkumail.data.repositories.BackgroundSettingsRepository
 import fi.sulku.sulkumail.data.repositories.BackgroundSync
+import fi.sulku.sulkumail.data.repositories.MailRepository
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.yield
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.mp.KoinPlatform
 import java.awt.Frame
 import java.awt.KeyboardFocusManager
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** What's chosen in Settings. Everything is off until it's loaded, and where there's no tray. */
 @Composable
-fun rememberDesktopSettings(): DesktopSettings {
-    val off = DesktopSettings(notify = false, keepRunning = false)
-    return if (isTraySupported) koinInject<DesktopSettingsRepository>().settings.collectAsState(off).value else off
+fun rememberBackgroundSettings(): BackgroundSettings {
+    val off = BackgroundSettings(notify = false)
+    return if (isTraySupported) koinInject<BackgroundSettingsRepository>().settings.collectAsState(off).value else off
 }
+
+/** The tray icon also shows the notifications. */
+private val BackgroundSettings.hasTrayIcon get() = notify || keepRunning
 
 /** Whether the app can start without a window: only if there's a tray icon to open it from. */
 suspend fun canStartInTray(): Boolean =
-    isTraySupported && KoinPlatform.getKoin().get<DesktopSettingsRepository>().settings.first().hasTrayIcon
+    isTraySupported && KoinPlatform.getKoin().get<BackgroundSettingsRepository>().settings.first().hasTrayIcon
 
 /** The tray icon and the notifications, as chosen in [settings]. */
 @Composable
-fun ApplicationScope.MailTray(settings: DesktopSettings, onOpen: () -> Unit, onQuit: () -> Unit) {
+fun ApplicationScope.MailTray(settings: BackgroundSettings, onOpen: () -> Unit, onQuit: () -> Unit) {
     if (!settings.hasTrayIcon) return
     val state = rememberTrayState()
     Tray(TrayIcon, state, tooltip = "SulkuMail", onAction = onOpen) {
@@ -50,27 +59,42 @@ fun ApplicationScope.MailTray(settings: DesktopSettings, onOpen: () -> Unit, onQ
     }
     if (settings.notify) {
         val backgroundSync = koinInject<BackgroundSync>()
-        LaunchedEffect(backgroundSync) { state.notifyAbout(backgroundSync.newMail) }
+        val mails = koinInject<MailRepository>()
+        LaunchedEffect(settings.notifyMinutes) {
+            state.notifyAbout(backgroundSync.newMail, settings.notifyMinutes.minutes) { mails.getMail(it.userId, it.id)?.isRead == false }
+        }
     }
 }
 
-/** Shows a notification for each of [newMail], unless the app is in front. */
-internal suspend fun TrayState.notifyAbout(newMail: Flow<List<Mail>>) = newMail.collect { mails ->
-    if (!isInFront()) sendNotification(notificationOf(mails))
-    yield() // Lets the tray take it: one sent before that is lost, as when two accounts get mail at once.
+/**
+ * Tells about [newMail] that comes while the app isn't in front, at most once in [every]. Mail that has
+ * to wait is told about together, except what the user has read or deleted meanwhile.
+ */
+internal suspend fun TrayState.notifyAbout(newMail: Flow<List<Mail>>, every: Duration, isUnread: suspend (Mail) -> Boolean) = coroutineScope {
+    val waiting = mutableListOf<Mail>()
+    val arrived = Channel<Unit>(Channel.CONFLATED)
+    launch {
+        newMail.collect {
+            if (!isInFront()) {
+                waiting += it
+                arrived.send(Unit)
+            }
+        }
+    }
+    for (signal in arrived) {
+        val mails = waiting.toList()
+        waiting.clear()
+        val unread = mails.filter { isUnread(it) }
+        if (unread.isEmpty()) continue
+        sendNotification(newMailText(unread).let { Notification(it.title, it.message) })
+        delay(maxOf(every, 1.seconds)) // The tray loses one that's sent right after another.
+    }
 }
 
 /** Whether the user is in one of the app's windows. A minimized one can still be the active one. */
 private fun isInFront(): Boolean {
     val window = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow ?: return false
     return window !is Frame || window.extendedState and Frame.ICONIFIED == 0
-}
-
-/** The sender and subject of one mail, or how many there are and from whom. */
-internal fun notificationOf(mails: List<Mail>): Notification {
-    val senders = mails.map { displayNameOf(it.sender) }.distinct().joinToString()
-    return mails.singleOrNull()?.let { Notification(senders, it.subject.ifBlank { "(no subject)" }) }
-        ?: Notification("${mails.size} new mails", senders)
 }
 
 /** An envelope on a colored square, which shows on both light and dark taskbars. */

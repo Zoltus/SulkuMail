@@ -381,6 +381,12 @@ class MailSyncTest {
         assertTrue(announced.tryReceive().isFailure) // Once, though later rounds see it again.
         job.cancelAndJoin()
         collecting.cancelAndJoin()
+
+        // A phone wakes the closed app to look once.
+        labels += mapOf("later" to setOf("INBOX", "UNREAD"))
+        history = """{"historyId":"400","history":[{"id":"2","messagesAdded":[{"message":{"id":"later"}}]}]}"""
+        assertEquals(listOf("later"), background.fetchInboxes().map { it.id.value })
+        assertEquals(emptyList(), background.fetchInboxes())
     }
 
     // Attachments

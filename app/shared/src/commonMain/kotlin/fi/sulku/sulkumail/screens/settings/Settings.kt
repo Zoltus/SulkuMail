@@ -76,7 +76,7 @@ fun SettingsScreen(
             CustomFoldersSection(customFolders, onNewFolder, onEditFolder)
             AiSettingsSection()
             RemoteContentSection()
-            DesktopSection()
+            BackgroundSection()
         }
     }
 }
@@ -272,7 +272,7 @@ private fun RowIcon(
 internal fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
 @Composable
-private fun Message(
+internal fun Message(
     icon: ImageVector,
     text: String,
     color: Color,

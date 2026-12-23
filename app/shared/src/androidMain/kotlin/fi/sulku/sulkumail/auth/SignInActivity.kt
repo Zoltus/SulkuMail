@@ -9,12 +9,19 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.lang.ref.WeakReference
+import kotlin.coroutines.CoroutineContext
 
 /** Thrown inside the Android sign-in flows when the user backs out; the providers turn it into `null`. */
 internal class SignInCancelled : Exception("Sign-in was cancelled")
+
+/** In the coroutine context of work done while the app is closed: a sign-in screen can't open then, and would be waited for forever. */
+internal object WithoutScreens : CoroutineContext.Element, CoroutineContext.Key<WithoutScreens> {
+    override val key get() = this
+}
 
 /**
  * The activity that sign-in screens open from. MainActivity hands itself over in `onCreate`
@@ -35,7 +42,10 @@ internal object SignInActivity {
         intentLauncher = activity.registerForActivityResult(StartActivityForResult()) { pending?.complete(it) }
     }
 
-    fun require(): ComponentActivity = activity?.get() ?: error(NOT_OPEN)
+    suspend fun require(): ComponentActivity {
+        checkCanOpen()
+        return activity?.get() ?: error(NOT_OPEN)
+    }
 
     /** Shows a Google screen (e.g. Gmail consent) and waits until the user finishes it. */
     suspend fun launch(intentSender: IntentSender): ActivityResult =
@@ -45,11 +55,16 @@ internal object SignInActivity {
     suspend fun launch(intent: Intent): ActivityResult =
         await { checkNotNull(intentLauncher) { NOT_OPEN }.launch(intent) }
 
-    private suspend fun await(start: () -> Unit): ActivityResult = screen.withLock {
-        val result = CompletableDeferred<ActivityResult>().also { pending = it }
-        start()
-        result.await()
+    private suspend fun await(start: () -> Unit): ActivityResult {
+        checkCanOpen()
+        return screen.withLock {
+            val result = CompletableDeferred<ActivityResult>().also { pending = it }
+            start()
+            result.await()
+        }
     }
+
+    private suspend fun checkCanOpen() = check(currentCoroutineContext()[WithoutScreens] == null) { NOT_OPEN }
 
     private const val NOT_OPEN = "Open the app before signing in"
 }
