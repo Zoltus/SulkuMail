@@ -42,12 +42,13 @@ internal fun mailHtmlDocument(html: String, remoteContent: RemoteContent): Strin
         RemoteContent.All -> "https: http:"
     }
     val safeHtml = html.replace(if (remoteContent == RemoteContent.All) pageTags else pageAndLinkTags, "<x-")
+    // The viewport has no initial-scale: that would keep phones from zooming wide newsletters out to fit.
     return """
         <!DOCTYPE html>
         <html><head>
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; form-action 'none'; img-src data: $remote; style-src 'unsafe-inline' $remote; font-src data: $remote">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>body { margin: 12px; font-family: sans-serif; overflow-wrap: break-word } img { max-width: 100%; height: auto }</style>
+        <meta name="viewport" content="width=device-width">
+        <style>body { margin: 12px; font-family: sans-serif; overflow-wrap: break-word } img { max-width: 100%; height: auto } pre { white-space: pre-wrap }</style>
         </head>
     """.trimIndent() + "<body>$safeHtml</body></html>"
 }
