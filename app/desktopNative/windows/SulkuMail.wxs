@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!-- The installer. Needs no admin rights, and replaces the Java version: it has the same UpgradeCode and folder. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="SulkuMail" Version="$(var.Version)" Manufacturer="SulkuMail" Language="1033" UpgradeCode="6f1c2a7e-3b9d-4e2a-9c51-8d7f0b4a1e23">
+    <Package InstallScope="perUser" Platform="x64" Compressed="yes" InstallerVersion="500"/>
+    <MediaTemplate EmbedCab="yes"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer SulkuMail is already installed."/>
+    <Icon Id="SulkuMail.ico" SourceFile="$(sys.SOURCEFILEDIR)SulkuMail.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="SulkuMail.ico"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder"><Directory Id="INSTALLDIR" Name="SulkuMail"/></Directory>
+      <Directory Id="ProgramMenuFolder"/>
+      <Directory Id="DesktopFolder"/>
+    </Directory>
+    <Component Id="Shortcuts" Directory="INSTALLDIR" Guid="*">
+      <RegistryValue Root="HKCU" Key="Software\SulkuMail" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
+      <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="SulkuMail" Target="[INSTALLDIR]SulkuMail.exe"/>
+      <Shortcut Id="Desktop" Directory="DesktopFolder" Name="SulkuMail" Target="[INSTALLDIR]SulkuMail.exe"/>
+    </Component>
+    <Feature Id="App"><ComponentGroupRef Id="Files"/><ComponentRef Id="Shortcuts"/></Feature>
+
+    <!-- Closes this user's SulkuMail before its files are replaced or removed: closing the window only hides it in the tray. -->
+    <SetProperty Action="StopCommand" Id="WixQuietExecCmdLine" Before="Stop" Sequence="execute" Value='"[System64Folder]taskkill.exe" /f /im SulkuMail.exe /fi "USERNAME eq [LogonUser]"'/>
+    <CustomAction Id="Stop" BinaryKey="WixCA" DllEntry="WixQuietExec" Return="ignore"/>
+    <!-- Turns off "start with Windows" when uninstalled, but not on an update. The mails stay. -->
+    <SetProperty Action="ForgetCommand" Id="WixQuietExecCmdLine" Before="Forget" Sequence="execute" Value='"[System64Folder]cmd.exe" /c reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v SulkuMail /f &amp; reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run /v SulkuMail /f'/>
+    <CustomAction Id="Forget" BinaryKey="WixCA" DllEntry="WixQuietExec" Return="ignore"/>
+    <InstallExecuteSequence>
+      <Custom Action="Stop" Before="InstallValidate"/>
+      <Custom Action="Forget" Before="InstallFinalize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

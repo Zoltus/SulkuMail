@@ -84,6 +84,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - Android: `./gradlew :app:androidApp:assembleDebug`
 - Desktop: `./gradlew :app:desktopApp:run` (hot reload: `./gradlew :app:desktopApp:hotRun --auto`)
 - Desktop installer (MSI, DMG or DEB for the current OS): `./gradlew :app:desktopApp:packageReleaseDistributionForCurrentOS`
+- Windows installer without Java (needs Visual Studio's C++ tools): `./gradlew :app:desktopNative:msi`
 - iOS: open [app/iosApp](./app/iosApp) in Xcode and run it from there.
 
 ## Tests

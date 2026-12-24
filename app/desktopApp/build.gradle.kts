@@ -44,7 +44,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "SulkuMail"
-            packageVersion = "1.0.0"
+            packageVersion = providers.gradleProperty("appVersion").get()
             // The parts of Java to include. All of them would add the JetBrains JDK's Chromium browser (jcef).
             // The first line is all of standard Java, the second is what `suggestRuntimeModules` finds on top of it,
             // and the third is what it can't see: old mail encodings, date formats of all languages, screen readers.
