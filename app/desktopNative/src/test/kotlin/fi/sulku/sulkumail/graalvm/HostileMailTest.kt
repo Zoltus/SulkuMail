@@ -24,6 +24,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Shows hostile mails in the real WebView2. The JavaFX view has the same kind of test in app/shared. Skipped where there's no screen. */
 class HostileMailTest {
@@ -57,7 +58,7 @@ class HostileMailTest {
     private val allowed = Site()
     private val blocked = Site()
     private val opened = CopyOnWriteArrayList<String>()
-    private var mail by mutableStateOf<Pair<String, RemoteContent>>("" to RemoteContent.None)
+    private var mail by mutableStateOf<Pair<String, RemoteContent>?>("" to RemoteContent.None)
     private lateinit var window: ComposeWindow
 
     @BeforeTest
@@ -66,7 +67,7 @@ class HostileMailTest {
             window = ComposeWindow().apply {
                 focusableWindowState = false // Doesn't take the keyboard from whoever runs this.
                 setBounds(40, 40, 520, 400)
-                setContent { HtmlView(mail.first, mail.second, onLink = { opened += it }, Modifier.fillMaxSize()) }
+                setContent { mail?.let { HtmlView(it.first, it.second, onLink = { url -> opened += url }, Modifier.fillMaxSize()) } }
                 isVisible = true
             }
         }
@@ -92,8 +93,8 @@ class HostileMailTest {
         Thread.sleep(1200) // Longer than Site waits for a request.
     }
 
-    /** Clicks the middle of the mail, without moving the real mouse. */
-    private fun click() {
+    /** The browser's own window. */
+    private fun page(): HWND {
         var page: HWND? = null
         val top = HWND(Native.getComponentPointer(window))
         User32.INSTANCE.EnumChildWindows(top, { child, _ ->
@@ -102,7 +103,12 @@ class HostileMailTest {
             if (Native.toString(name) == "Chrome_RenderWidgetHostHWND") page = child
             page == null
         }, null)
-        val view = checkNotNull(page) { "No web view to click" }
+        return checkNotNull(page) { "No web view" }
+    }
+
+    /** Clicks the middle of the mail, without moving the real mouse. */
+    private fun click() {
+        val view = page()
         val position = LPARAM((180L shl 16) or 250L)
         for ((message, buttons) in listOf(WM_MOUSEMOVE to 0L, WM_LBUTTONDOWN to 1L, WM_LBUTTONUP to 0L)) {
             User32.INSTANCE.PostMessage(view, message, WPARAM(buttons), position)
@@ -144,6 +150,17 @@ class HostileMailTest {
             assertEquals(emptyList(), blocked.connections)
             assertEquals(emptyList(), opened)
         }
+    }
+
+    /** Closing a mail whose content was allowed makes a new engine for the next one while no mail is open. */
+    @Test
+    fun theMailAfterOneWithAllowedContentIsShown() {
+        if (!hasScreen) return
+        open("First", RemoteContent.All)
+        EventQueue.invokeAndWait { mail = null }
+        Thread.sleep(2000)
+        open("Second", RemoteContent.None)
+        assertTrue(User32.INSTANCE.IsWindowVisible(page()))
     }
 
     /** The page is white even when Windows is dark, so a mail mustn't switch to its white text. Finds that only on a dark Windows. */

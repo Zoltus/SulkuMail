@@ -197,7 +197,9 @@ struct View {
     void resize() {
         RECT area;
         GetClientRect(window, &area);
-        if (controller) controller->put_Bounds(area);
+        if (!controller) return;
+        controller->put_IsVisible(GetParent(window) != parking); // One made while parked would stay hidden when a mail uses it.
+        controller->put_Bounds(area);
     }
 };
 
