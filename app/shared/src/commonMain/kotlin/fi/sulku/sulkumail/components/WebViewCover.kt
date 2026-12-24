@@ -10,7 +10,7 @@ import androidx.compose.runtime.setValue
 internal var webViewCovers by mutableIntStateOf(0)
     private set
 
-/** Call it in a menu that opens on top of a mail. WebView2 is above everything Compose draws, so it hides meanwhile. */
+/** Call it in a menu that opens on top of a mail. WebView2 is above everything Compose draws, so a picture replaces it meanwhile. */
 @Composable
 internal fun CoverWebView() = DisposableEffect(Unit) {
     webViewCovers++

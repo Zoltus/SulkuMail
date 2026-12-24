@@ -19,7 +19,7 @@ jclass kotlinClass;
 std::wstring dataFolder;
 HWND parking; // A hidden window that holds the views no mail uses.
 
-enum Message { CREATE = WM_APP, SHOW, RESIZE, MOVE_TO };
+enum Message { CREATE = WM_APP, SHOW, RESIZE, MOVE_TO, CAPTURE };
 
 struct Page { std::string html; bool online; };
 
@@ -43,6 +43,29 @@ struct View {
         env->CallStaticVoidMethod(kotlinClass, env->GetStaticMethodID(kotlinClass, function, "(JLjava/lang/String;)V"), (jlong)this, value);
         env->ExceptionClear();
         env->DeleteLocalRef(value);
+    }
+
+    /** Gives Kotlin a picture of what's showing, or an empty one if there's none. */
+    void capture() {
+        ComPtr<IStream> stream;
+        stream.Attach(SHCreateMemStream(nullptr, 0));
+        auto done = [=] {
+            JNIEnv* env;
+            if (java->AttachCurrentThreadAsDaemon((void**)&env, nullptr) != JNI_OK) return S_OK;
+            STATSTG about{};
+            stream->Stat(&about, STATFLAG_NONAME);
+            std::string png(about.cbSize.LowPart, 0);
+            stream->Seek({}, STREAM_SEEK_SET, nullptr);
+            stream->Read(&png[0], (ULONG)png.size(), nullptr);
+            jbyteArray value = env->NewByteArray((jsize)png.size());
+            env->SetByteArrayRegion(value, 0, (jsize)png.size(), (jbyte*)&png[0]);
+            env->CallStaticVoidMethod(kotlinClass, env->GetStaticMethodID(kotlinClass, "onPicture", "(J[B)V"), (jlong)this, value);
+            env->ExceptionClear();
+            env->DeleteLocalRef(value);
+            return S_OK;
+        };
+        if (!web || FAILED(web->CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, stream.Get(),
+            Callback<ICoreWebView2CapturePreviewCompletedHandler>([=](HRESULT) { return done(); }).Get()))) done();
     }
 
     void close() {
@@ -213,6 +236,7 @@ LRESULT CALLBACK onMessage(HWND window, UINT message, WPARAM w, LPARAM l) {
             return (LRESULT)made;
         }
         case SHOW: { std::unique_ptr<Page> page((Page*)l); if (view) view->show(std::move(*page)); return 0; }
+        case CAPTURE: if (view) view->capture(); return 0;
         case MOVE_TO: SetParent(window, l ? (HWND)l : parking); [[fallthrough]];
         case RESIZE: {
             RECT area;
@@ -292,3 +316,5 @@ KOTLIN(void, moveTo)(JNIEnv* env, jclass, jlong view, jobject component) {
 }
 
 KOTLIN(void, resize)(JNIEnv*, jclass, jlong view) { PostMessageW(((View*)view)->window, RESIZE, 0, 0); }
+
+KOTLIN(void, capture)(JNIEnv*, jclass, jlong view) { PostMessageW(((View*)view)->window, CAPTURE, 0, 0); }
