@@ -59,15 +59,16 @@ interface MailApi {
     ): MailChanges?
 
     /**
-     * Searches the whole mailbox except spam and trash for mail with every one of [terms], newest first. [page] is an
-     * earlier answer's [SearchPage.next]. Headers are downloaded only for the mail that [missing] picks from the IDs.
+     * Searches [folder] for mail with every one of [terms], newest first. [page] is an earlier answer's
+     * [SearchPage.next]. Only the mail that isn't in [cachedIds] is returned whole.
      */
     suspend fun search(
         accessToken: String,
         userId: UserId,
+        folder: Folder,
         terms: List<String>,
         page: String?,
-        missing: suspend (Set<MailId>) -> Set<MailId>,
+        cachedIds: Set<MailId>,
     ): SearchPage
 
     /** The mail's body (text, and HTML when it has one) and its attachments' details. */
@@ -94,7 +95,7 @@ internal fun List<MailHeader>.valuesOf(name: String): List<String> = filter { it
 /** The IDs of all the folder's mail in the requested range, and where [MailApi.fetchChanges] continues. */
 class FolderContents(val ids: Set<MailId>, val cursor: String)
 
-/** The [ids] of mail that matches a search, the [mails] among them that were missing, and where more is found, if there is. */
+/** The [ids] of mail that matches a search, the [mails] among them that weren't cached, and where more is found, if there is. */
 class SearchPage(val ids: Set<MailId>, val mails: List<Mail>, val next: String?)
 
 /** Everything that changed. [mails] has each changed mail once for every folder it's in now, so none for a deleted one. */

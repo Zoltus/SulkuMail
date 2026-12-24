@@ -14,12 +14,18 @@ enum class Folder(val label: String) {
     SPAM("Spam"),
     TRASH("Trash"),
 
-    /** Mail that a search found on the server and that isn't in the cached folders. Not listed anywhere else. */
-    FOUND("Found");
+    /** Mail that a search found on the server and that isn't in the cached folder. Not listed anywhere else. */
+    FOUND("Found"),
+
+    /** The same for a search in spam, so that the mail is still treated as spam. */
+    FOUND_SPAM("Found spam");
+
+    /** Where a search in this folder keeps the mail it finds on the server. */
+    val found get() = if (this == SPAM) FOUND_SPAM else FOUND
 
     companion object {
         /** The folders that mail accounts have. */
-        val real = entries - FOUND
+        val real = entries - setOf(FOUND, FOUND_SPAM)
     }
 }
 

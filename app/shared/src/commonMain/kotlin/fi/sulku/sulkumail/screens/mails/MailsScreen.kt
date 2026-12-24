@@ -35,14 +35,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Edit2
 import compose.icons.feathericons.RefreshCw
-import compose.icons.feathericons.Search
 import fi.sulku.sulkumail.MailsViewModel
+import fi.sulku.sulkumail.SearchViewModel
 import fi.sulku.sulkumail.ShownFolder
 import fi.sulku.sulkumail.SyncState
 import fi.sulku.sulkumail.components.StarButton
 import fi.sulku.sulkumail.components.shortDateOf
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailFilter
+import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.model.label
 import fi.sulku.sulkumail.navigation.Route
@@ -55,9 +56,9 @@ fun MailsScreen(
     route: Route.MailList,
     onOpen: (Mail) -> Unit,
     onEdit: (Route.CustomFolderRoute) -> Unit,
-    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MailsViewModel = koinViewModel { parametersOf(route) },
+    search: SearchViewModel = koinViewModel { parametersOf(route) },
 ) {
     val shownMails by viewModel.mails.collectAsStateWithLifecycle()
     val mails = shownMails.mails
@@ -71,19 +72,20 @@ fun MailsScreen(
     val accounts = shown.map { it.user }.distinct()
     val accountOf = if (accounts.size > 1) accounts.associate { it.id to it.email } else emptyMap()
 
-    Column(modifier.fillMaxSize()) {
+    val (title, subtitle) = when (route) {
+        is Route.MailsRoute -> {
+            val user = shown.firstOrNull()?.user
+            (user?.let { route.folder.label(it.provider) } ?: route.folder.label) to (user?.email ?: "Account removed")
+        }
+        is Route.CustomFolderRoute -> customFolder?.name.orEmpty() to describe(shown)
+    }
+
+    MailSearch(search, title, accountOf, changeError, onOpen, viewModel::setStarred, modifier) {
         Row(
-            modifier = Modifier.padding(start = 25.dp, top = 25.dp, end = 12.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 25.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                val (title, subtitle) = when (route) {
-                    is Route.MailsRoute -> {
-                        val user = shown.firstOrNull()?.user
-                        (user?.let { route.folder.label(it.provider) } ?: route.folder.label) to (user?.email ?: "Account removed")
-                    }
-                    is Route.CustomFolderRoute -> customFolder?.name.orEmpty() to describe(shown)
-                }
                 Text(title, style = MaterialTheme.typography.headlineMedium)
                 Text(
                     subtitle,
@@ -103,7 +105,6 @@ fun MailsScreen(
                     )
                 }
             }
-            IconButton(onClick = onSearch) { Icon(FeatherIcons.Search, contentDescription = "Search") }
             if (route is Route.CustomFolderRoute) {
                 IconButton(onClick = { onEdit(route) }) {
                     Icon(FeatherIcons.Edit2, contentDescription = "Edit folder")
@@ -113,46 +114,69 @@ fun MailsScreen(
                 Icon(FeatherIcons.RefreshCw, contentDescription = "Refresh")
             }
         }
-        // Same height either way, so the list doesn't jump when a fetch starts or ends.
-        if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
+        MailList(
+            mails = mails,
+            accountOf = accountOf,
+            isLoading = syncing,
+            errors = listOfNotNull((syncState as? SyncState.Error)?.message, changeError),
+            emptyText = when {
+                syncing -> ""
+                route is Route.CustomFolderRoute && shown.isEmpty() -> "No folders chosen. Edit this folder to choose some."
+                shownMails.filter == MailFilter(unreadOnly = true, starredOnly = true) -> "No unread starred mail."
+                shownMails.filter.unreadOnly -> "No unread mail."
+                shownMails.filter.starredOnly -> "No starred mail."
+                else -> "No mail here yet."
+            },
+            shownFor = shownMails.filter,
+            onOpen = onOpen,
+            onStar = viewModel::setStarred,
+            onEnd = viewModel::loadMore,
+        )
+    }
+}
 
-        listOfNotNull((syncState as? SyncState.Error)?.message, changeError).forEach {
-            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 25.dp, vertical = 8.dp))
+/**
+ * The [mails], under a progress line and [errors]; [emptyText] when there are none. Starts from the top when [shownFor]
+ * changes. Calls [onEnd] when the end is on screen, and again when loading starts or ends there.
+ */
+@Composable
+internal fun MailList(
+    mails: List<Mail>,
+    accountOf: Map<UserId, String>,
+    isLoading: Boolean,
+    errors: List<String>,
+    emptyText: String,
+    shownFor: Any,
+    onOpen: (Mail) -> Unit,
+    onStar: (Mail, Boolean) -> Unit,
+    onEnd: () -> Unit,
+) {
+    // Same height either way, so the list doesn't jump when loading starts or ends.
+    if (isLoading) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
+    errors.forEach {
+        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 25.dp, vertical = 8.dp))
+    }
+    if (mails.isEmpty()) Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(25.dp))
+    key(shownFor) {
+        val listState = rememberLazyListState()
+        // The list keeps its place when mail comes in above it. At the top, that would hide the new mail.
+        SideEffect {
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
         }
-        if (mails.isEmpty() && !syncing) {
-            Text(
-                when {
-                    route is Route.CustomFolderRoute && shown.isEmpty() -> "No folders chosen. Edit this folder to choose some."
-                    shownMails.filter == MailFilter(unreadOnly = true, starredOnly = true) -> "No unread starred mail."
-                    shownMails.filter.unreadOnly -> "No unread mail."
-                    shownMails.filter.starredOnly -> "No starred mail."
-                    else -> "No mail here yet."
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(25.dp),
-            )
-        }
-        key(shownMails.filter) { // starts from the top when the filter changes
-            val listState = rememberLazyListState()
-            // The list keeps its place when mail comes in above it. At the top, that would hide the new mail.
-            SideEffect {
-                if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+        LazyColumn(Modifier.fillMaxSize(), listState) {
+            // Mail IDs are only unique within an account.
+            items(mails, key = { "${it.userId.value}/${it.id.value}" }) { mail ->
+                MailRow(mail, accountOf[mail.userId], onClick = { onOpen(mail) }, onStar = { onStar(mail, it) })
+                HorizontalDivider()
             }
-            LazyColumn(Modifier.fillMaxSize(), listState) {
-                // Mail IDs are only unique within an account.
-                items(mails, key = { "${it.userId.value}/${it.id.value}" }) { mail ->
-                    MailRow(mail, accountOf[mail.userId], onClick = { onOpen(mail) }, onStar = { viewModel.setStarred(mail, it) })
-                    HorizontalDivider()
-                }
-                // Comes on screen at the end of the list. Not in an empty one: the list would stay at it, so at the end, once mail comes.
-                if (mails.isNotEmpty()) item(key = "more") { LaunchedEffect(mails.size) { viewModel.loadMore() } }
-            }
+            // Comes on screen at the end of the list. Not in an empty one: the list would stay at it, so at the end, once mail comes.
+            if (mails.isNotEmpty()) item(key = "more") { LaunchedEffect(mails.size, isLoading) { onEnd() } }
         }
     }
 }
 
 @Composable
-internal fun MailRow(mail: Mail, account: String?, onClick: () -> Unit, onStar: (Boolean) -> Unit) {
+private fun MailRow(mail: Mail, account: String?, onClick: () -> Unit, onStar: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 25.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

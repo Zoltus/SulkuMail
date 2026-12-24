@@ -12,7 +12,6 @@ sealed interface Route : NavKey {
     @Serializable data object Settings : Route
     @Serializable data object ManageAccounts : Route
     @Serializable data object MailEditor : Route
-    @Serializable data object Search : Route
     /** A screen with a mail list. */
     sealed interface MailList : Route
     /** The mail list of one account's [folder]. */

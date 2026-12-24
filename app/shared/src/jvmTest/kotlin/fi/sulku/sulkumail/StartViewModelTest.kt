@@ -5,8 +5,12 @@ import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.local.DatabaseKey
 import fi.sulku.sulkumail.data.local.DesktopEncryptedDriver
 import fi.sulku.sulkumail.data.local.fileDatabase
+import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.Mail
+import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
+import fi.sulku.sulkumail.data.repositories.RoomMailRepository
 import fi.sulku.sulkumail.data.repositories.RoomUserRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -37,24 +41,29 @@ class StartViewModelTest {
 
             val first = database()
             RoomUserRepository(first.userDao()).createUser(alice)
+            RoomMailRepository(first.mailDao()).saveMails(alice.id, listOf(Folder.INBOX, Folder.FOUND, Folder.FOUND_SPAM).map {
+                Mail(alice.id, MailId("m"), "", emptyList(), "", receivedAtEpochMillis = 0, folder = it)
+            })
             first.close()
             assertContentEquals(key.getOrCreate(), key.getOrCreate())
 
             failure = "No key"
             val second = database()
             val users = RoomUserRepository(second.userDao())
-            val viewModel = StartViewModel(users, key)
+            val mails = RoomMailRepository(second.mailDao())
+            val viewModel = StartViewModel(users, mails, key)
             assertEquals(StartState.Failed("No key"), viewModel.state.first { it != StartState.Opening })
 
             failure = null
             viewModel.open()
             assertEquals(StartState.Open, viewModel.state.first { it != StartState.Opening })
             assertEquals(1, users.observeUsers().first().size)
+            assertEquals(listOf(Folder.INBOX), Folder.entries.filter { second.mailDao().observeMail(alice.id, MailId("m"), it).first() != null })
             second.close()
 
             failure = "No key"
             val third = database()
-            val startingOver = StartViewModel(RoomUserRepository(third.userDao()), key)
+            val startingOver = StartViewModel(RoomUserRepository(third.userDao()), RoomMailRepository(third.mailDao()), key)
             startingOver.state.first { it is StartState.Failed }
             failure = null
             startingOver.startOver()

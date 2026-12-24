@@ -26,6 +26,7 @@ import fi.sulku.sulkumail.data.remote.nullOn
 import fi.sulku.sulkumail.data.remote.valuesOf
 import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -101,9 +102,7 @@ class GmailApi(private val http: HttpClient) : MailApi {
         do {
             val page: GmailMessageList = http.fetch("$BASE/messages") {
                 bearerAuth(accessToken)
-                parameter("labelIds", folder.gmailLabel)
-                // Otherwise Gmail leaves spam and trash out of every listing.
-                if (folder == Folder.SPAM || folder == Folder.TRASH) parameter("includeSpamTrash", true)
+                inFolder(folder)
                 since?.let { parameter("q", "after:${it.epochSeconds}") }
                 parameter("maxResults", 500)
                 pageToken?.let { parameter("pageToken", it) }
@@ -114,21 +113,29 @@ class GmailApi(private val http: HttpClient) : MailApi {
         return ids
     }
 
+    private fun HttpRequestBuilder.inFolder(folder: Folder) {
+        parameter("labelIds", folder.gmailLabel)
+        // Otherwise Gmail leaves spam and trash out of every listing.
+        if (folder == Folder.SPAM || folder == Folder.TRASH) parameter("includeSpamTrash", true)
+    }
+
     override suspend fun search(
         accessToken: String,
         userId: UserId,
+        folder: Folder,
         terms: List<String>,
         page: String?,
-        missing: suspend (Set<MailId>) -> Set<MailId>,
+        cachedIds: Set<MailId>,
     ): SearchPage {
         val found: GmailMessageList = http.fetch("$BASE/messages") {
             bearerAuth(accessToken)
+            inFolder(folder)
             parameter("q", terms.joinToString(" ") { quoteTerm(it, "\"") })
             parameter("maxResults", SEARCH_PAGE)
             page?.let { parameter("pageToken", it) }
         }
         val ids = found.messages.map { MailId(it.id) }.toSet()
-        val mails = getHeaders(accessToken, missing(ids)).map { it.toMail(userId, Folder.FOUND) }
+        val mails = getHeaders(accessToken, ids - cachedIds).map { it.toMail(userId, folder.found) }
         return SearchPage(ids, mails, found.nextPageToken)
     }
 
@@ -229,7 +236,7 @@ private val Folder.gmailLabel: String
         Folder.DRAFTS -> "DRAFT"
         Folder.SPAM -> "SPAM"
         Folder.TRASH -> "TRASH"
-        Folder.FOUND -> error("Not a Gmail folder")
+        Folder.FOUND, Folder.FOUND_SPAM -> error("Not a Gmail folder")
     }
 
 /** The first text and HTML bodies (multipart/alternative puts both side by side) and the parts that are files. */

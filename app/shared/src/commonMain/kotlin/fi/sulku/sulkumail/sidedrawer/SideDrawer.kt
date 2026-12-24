@@ -138,7 +138,6 @@ private fun ColumnScope.DrawerContent(
     DrawerItem("New mail", FeatherIcons.Edit, selected = current == Route.MailEditor) {
         onNavigate(Route.MailEditor)
     }
-    DrawerItem("Search", FeatherIcons.Search, selected = current == Route.Search) { onNavigate(Route.Search) }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
     // Takes the free space, so the bottom items stay at the bottom; scrolls when there are many accounts.
@@ -278,5 +277,5 @@ private val Folder.icon: ImageVector
         Folder.DRAFTS -> FeatherIcons.FileText
         Folder.SPAM -> FeatherIcons.AlertOctagon
         Folder.TRASH -> FeatherIcons.Trash2
-        Folder.FOUND -> FeatherIcons.Search
+        Folder.FOUND, Folder.FOUND_SPAM -> FeatherIcons.Search
     }

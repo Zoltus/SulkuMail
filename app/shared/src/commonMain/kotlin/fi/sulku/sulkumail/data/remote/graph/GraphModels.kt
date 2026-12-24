@@ -28,7 +28,6 @@ internal class GraphMessage(
     val conversationId: String? = null,
     val bodyPreview: String? = null,
     val categories: List<String> = emptyList(),
-    val parentFolderId: String? = null,
     /** Set when the message was deleted or moved out of the folder. */
     @SerialName("@removed") val removed: GraphRemoved? = null,
 ) {
@@ -76,9 +75,6 @@ internal class GraphAttachment(
 /** Only the given fields change; the others are left out of the request. */
 @Serializable
 internal class GraphMessageUpdate(val isRead: Boolean? = null, val flag: GraphFlag? = null)
-
-@Serializable
-internal class GraphFolder(val id: String)
 
 @Serializable
 internal class GraphIdChange(val inputIds: List<String>, val sourceIdType: String, val targetIdType: String)

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fi.sulku.sulkumail.data.model.CustomFolder
 import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.FolderSource
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailFilter
 import fi.sulku.sulkumail.data.model.User
@@ -34,7 +35,20 @@ import org.koin.core.annotation.InjectedParam
 import org.koin.core.annotation.KoinViewModel
 
 /** One account folder in a list, with its account. */
-data class ShownFolder(val user: User, val folder: Folder)
+data class ShownFolder(val user: User, val folder: Folder) {
+    val source get() = FolderSource(user.id, folder)
+}
+
+/** The account folders that [route] lists. Removed accounts' folders drop out. */
+internal fun shownFolders(route: Route.MailList, userRepo: UserRepository, customFolders: CustomFolderRepository): Flow<List<ShownFolder>> =
+    combine(userRepo.observeUsers(), customFolders.folders) { users, folders ->
+        val sources = when (route) {
+            is Route.MailsRoute -> listOf(FolderSource(route.userId, route.folder))
+            is Route.CustomFolderRoute -> folders.find { it.id == route.id }?.sourcesIn(users).orEmpty()
+        }
+        val byId = users.associateBy { it.id }
+        sources.mapNotNull { source -> byId[source.userId]?.let { ShownFolder(it, source.folder) } }
+    }.distinctUntilChanged()
 
 /** The mails listed, narrowed down to [filter]. */
 data class ShownMails(val mails: List<Mail> = emptyList(), val filter: MailFilter = MailFilter())
@@ -59,16 +73,9 @@ class MailsViewModel(
         is Route.CustomFolderRoute -> customFolders.folders.map { folders -> folders.find { it.id == route.id } }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** The account folders listed. Removed accounts' folders drop out. */
-    val shown: StateFlow<List<ShownFolder>> = when (route) {
-        is Route.MailsRoute -> userRepo.observeUsers().map { users ->
-            listOfNotNull(users.find { it.id == route.userId }?.let { ShownFolder(it, route.folder) })
-        }
-        is Route.CustomFolderRoute -> combine(userRepo.observeUsers(), customFolder) { users, folder ->
-            val byId = users.associateBy { it.id }
-            folder?.sourcesIn(users).orEmpty().map { ShownFolder(byId.getValue(it.userId), it.folder) }
-        }
-    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** The account folders listed. */
+    val shown: StateFlow<List<ShownFolder>> =
+        shownFolders(route, userRepo, customFolders).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** How many mails are listed at most; [loadMore] raises it. */
     private val limit = MutableStateFlow(PAGE_SIZE)
@@ -78,7 +85,7 @@ class MailsViewModel(
         field = MutableStateFlow(MailFilter())
 
     val mails: StateFlow<ShownMails> = combine(
-        shown.map { folders -> folders.map { it.user.id to it.folder } }.distinctUntilChanged(),
+        shown.map { folders -> folders.map(ShownFolder::source) }.distinctUntilChanged(),
         limit,
         filter,
         ::Triple,

@@ -3,6 +3,7 @@ package fi.sulku.sulkumail.data.repositories
 import fi.sulku.sulkumail.data.local.MailDao
 import fi.sulku.sulkumail.data.local.searchQuery
 import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.FolderSource
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailFilter
@@ -23,14 +24,11 @@ interface MailRepository {
     /** [folder]'s [limit] newest cached mails for a list. Bodies are left out; [observeMail] has them. */
     fun observeMails(userId: UserId, folder: Folder, limit: Int = Int.MAX_VALUE, filter: MailFilter = MailFilter()): Flow<List<Mail>>
 
-    /** [users]' cached mail with every one of [terms], and the mail in [found]. Spam and trash aren't searched. */
-    fun search(users: Collection<UserId>, terms: List<String>, found: Map<UserId, Set<MailId>>, limit: Int): Flow<List<Mail>>
+    /** The cached mail in [folders] with every one of [terms], and the mail in [found]. */
+    fun search(folders: List<FolderSource>, terms: List<String>, found: Map<FolderSource, Set<MailId>>, limit: Int): Flow<List<Mail>>
 
     /** Forgets the mail earlier searches found on the server. */
     suspend fun clearFound()
-
-    /** Which of [ids] are cached, in any folder. */
-    suspend fun cachedIds(userId: UserId, ids: Collection<MailId>): Set<MailId>
 
     /** The cached unread mail of every account. */
     fun observeUnreadCounts(): Flow<List<UnreadCount>>
@@ -76,12 +74,10 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
     override fun observeMails(userId: UserId, folder: Folder, limit: Int, filter: MailFilter): Flow<List<Mail>> =
         mailDao.observeFolder(userId, folder, limit, filter.unreadOnly, filter.starredOnly)
 
-    override fun search(users: Collection<UserId>, terms: List<String>, found: Map<UserId, Set<MailId>>, limit: Int): Flow<List<Mail>> =
-        mailDao.observeSearch(searchQuery(users, terms, found, limit)).map { mergeMailLists(listOf(it)) }
+    override fun search(folders: List<FolderSource>, terms: List<String>, found: Map<FolderSource, Set<MailId>>, limit: Int): Flow<List<Mail>> =
+        mailDao.observeSearch(searchQuery(folders, terms, found, limit)).map { mergeMailLists(listOf(it)) }
 
-    override suspend fun clearFound() = mailDao.deleteFolder(Folder.FOUND)
-
-    override suspend fun cachedIds(userId: UserId, ids: Collection<MailId>): Set<MailId> = mailDao.getCached(userId, ids).toSet()
+    override suspend fun clearFound() = mailDao.deleteFolders(Folder.entries - Folder.real)
 
     override fun observeUnreadCounts(): Flow<List<UnreadCount>> = mailDao.observeUnreadCounts()
 

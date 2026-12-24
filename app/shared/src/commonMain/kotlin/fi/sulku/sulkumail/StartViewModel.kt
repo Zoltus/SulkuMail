@@ -3,6 +3,7 @@ package fi.sulku.sulkumail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import fi.sulku.sulkumail.data.local.DatabaseKey
+import fi.sulku.sulkumail.data.repositories.MailRepository
 import fi.sulku.sulkumail.data.repositories.UserRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,7 @@ import org.koin.core.annotation.Provided
 @KoinViewModel
 class StartViewModel(
     private val userRepo: UserRepository,
+    private val mailRepo: MailRepository,
     @Provided private val databaseKey: DatabaseKey,
 ) : ViewModel() {
 
@@ -36,6 +38,7 @@ class StartViewModel(
             val error = errorMessageOf("Unknown error") {
                 before()
                 userRepo.observeUsers().first()
+                mailRepo.clearFound()
             }
             state.value = error?.let(StartState::Failed) ?: StartState.Open
         }

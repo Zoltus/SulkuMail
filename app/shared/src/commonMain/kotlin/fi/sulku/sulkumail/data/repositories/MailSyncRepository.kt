@@ -93,12 +93,12 @@ class MailSyncRepository(
     }
 
     /**
-     * Asks the server for mail with every one of [terms], as it also finds what isn't cached: old mail, and the text of
-     * mail that hasn't been opened. Mail missing from the cache is saved in [Folder.FOUND].
+     * Asks the server for mail in [folder] with every one of [terms], as it also finds what isn't cached: old mail, and
+     * the text of mail that hasn't been opened. Mail missing from the cache is saved in the folder's [Folder.found].
      */
-    suspend fun search(user: User, terms: List<String>, page: String?): SearchPage = remote(user) { api, accessToken ->
-        api.search(accessToken, user.id, terms, page, missing = { it - mails.cachedIds(user.id, it) })
-            .also { mails.saveMails(user.id, it.mails) }
+    suspend fun search(user: User, folder: Folder, terms: List<String>, page: String?): SearchPage = remote(user) { api, accessToken ->
+        val cachedIds = mails.cachedIds(user.id, folder) + mails.cachedIds(user.id, folder.found)
+        api.search(accessToken, user.id, folder, terms, page, cachedIds).also { mails.saveMails(user.id, it.mails) }
     }
 
     /** Downloads the mail's body and attachment details into the cache. */

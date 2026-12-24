@@ -1,11 +1,14 @@
 package fi.sulku.sulkumail
 
+import eu.anifantakis.lib.ksafe.KSafe
 import fi.sulku.sulkumail.auth.AccessTokens
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.FakeMailServer
 import fi.sulku.sulkumail.data.FakeRequest
 import fi.sulku.sulkumail.data.local.inMemoryDatabase
+import fi.sulku.sulkumail.data.model.CustomFolder
 import fi.sulku.sulkumail.data.model.Folder
+import fi.sulku.sulkumail.data.model.FolderSource
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
@@ -14,12 +17,15 @@ import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.searchTermsOf
 import fi.sulku.sulkumail.data.remote.gmail.GmailApi
 import fi.sulku.sulkumail.data.remote.graph.GraphApi
+import fi.sulku.sulkumail.data.repositories.CustomFolderRepository
 import fi.sulku.sulkumail.data.repositories.MailSyncRepository
 import fi.sulku.sulkumail.data.repositories.RoomMailRepository
 import fi.sulku.sulkumail.data.repositories.RoomUserRepository
+import fi.sulku.sulkumail.navigation.Route
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -39,6 +45,8 @@ class SearchTest {
     private val users = RoomUserRepository(database.userDao())
     private val mails = RoomMailRepository(database.mailDao())
     private val sync = MailSyncRepository(mails, GmailApi(server.http), GraphApi(server.http), tokens)
+    private val directory = Files.createTempDirectory("search").toFile()
+    private val customFolders = CustomFolderRepository(KSafe(fileName = "searchtest", baseDir = directory))
     private val alice = User(UserId("GOOGLE:alice"), MailProvider.GOOGLE, "alice@example.com", "Alice")
     private val bob = User(UserId("OUTLOOK:bob"), MailProvider.OUTLOOK, "bob@example.com", "Bob")
 
@@ -46,19 +54,26 @@ class SearchTest {
     fun setUp() = runBlocking {
         users.createUser(alice)
         users.createUser(bob)
+        customFolders.save(CustomFolder("inboxes", "Inboxes", everyAccount = setOf(Folder.INBOX)))
+        customFolders.save(CustomFolder("sent too", "Sent too", everyAccount = setOf(Folder.INBOX, Folder.SENT)))
     }
 
     @AfterTest
     fun tearDown() {
         server.close()
         database.close()
+        directory.deleteRecursively()
     }
 
     private suspend fun save(id: String, subject: String = "", user: User = alice, folder: Folder = Folder.INBOX, sender: String = "") =
         mails.saveMails(user.id, listOf(Mail(user.id, MailId(id), sender, emptyList(), subject, receivedAtEpochMillis = 1, folder = folder)))
 
-    private suspend fun cached(text: String, found: Map<UserId, Set<MailId>> = emptyMap()) =
-        mails.search(listOf(alice.id, bob.id), searchTermsOf(text), found, 100).first().map { it.id.value }.toSet()
+    private val inboxes = listOf(alice, bob).map { FolderSource(it.id, Folder.INBOX) }
+
+    private suspend fun cached(text: String, found: Map<FolderSource, Set<MailId>> = emptyMap()) =
+        mails.search(inboxes, searchTermsOf(text), found, 100).first().map { it.id.value }.toSet()
+
+    private fun viewModel(route: Route.MailList) = SearchViewModel(route, mails, users, customFolders, sync)
 
     @Test
     fun textIsSplitIntoWordsAndPhrases() {
@@ -85,7 +100,7 @@ class SearchTest {
         assertEquals(setOf("text"), cached("0%"))
         assertEquals(emptySet(), cached("h_llo"))
         assertEquals(emptySet(), cached("') OR 1=1 --"))
-        assertEquals(setOf("bill", "other"), cached("sähkö", mapOf(bob.id to setOf(MailId("other")))))
+        assertEquals(setOf("bill", "other"), cached("sähkö", mapOf(inboxes[1] to setOf(MailId("other")))))
     }
 
     private fun gmail(vararg ids: String, next: String? = null): (FakeRequest) -> Pair<Int, String> = { request ->
@@ -101,38 +116,36 @@ class SearchTest {
     fun onlyMissingGmailMailIsDownloaded() = runBlocking {
         save("cached", "No match here")
         server.respond = gmail("cached", "old", next = "2")
-        val page = sync.search(alice, searchTermsOf("Big OR \"from:me -x\""), null)
+        val page = sync.search(alice, Folder.INBOX, searchTermsOf("Big OR \"from:me -x\""), null)
 
         assertEquals(setOf("cached", "old"), page.ids.map { it.value }.toSet())
         assertEquals("2", page.next)
         assertTrue("q=big or \"from:me -x\"" in server.requests.first().query)
         assertEquals(listOf("old"), server.requests.drop(1).map { it.path.substringAfterLast("/") })
-        assertEquals(setOf("cached", "old"), cached("big", mapOf(alice.id to page.ids)))
+        assertEquals(setOf("cached", "old"), cached("big", mapOf(inboxes[0] to page.ids)))
         // The mail from the server isn't in any list.
         assertEquals(listOf("cached"), mails.observeMails(alice.id, Folder.INBOX).first().map { it.id.value })
 
         server.requests.clear()
-        sync.search(alice, listOf("big"), null)
+        sync.search(alice, Folder.INBOX, listOf("big"), null)
         assertEquals(1, server.requests.size)
         mails.clearFound()
-        assertEquals(setOf("cached"), cached("big", mapOf(alice.id to page.ids)))
+        assertEquals(setOf("cached"), cached("big", mapOf(inboxes[0] to page.ids)))
     }
 
     private fun outlook(request: FakeRequest): Pair<Int, String> = when (request.path.substringAfter("/me/")) {
-        "mailFolders/junkemail" -> 200 to """{"id":"junk"}"""
-        "mailFolders/deleteditems" -> 200 to """{"id":"trash"}"""
-        "messages" -> 200 to """{"value":[${listOf("a" to "in", "b" to "junk", "c" to "in", "d" to "trash").joinToString { (id, folder) ->
-            """{"id":"$id","subject":"S","receivedDateTime":"2026-01-01T00:00:00Z","parentFolderId":"$folder"}"""
+        "mailFolders/inbox/messages" -> 200 to """{"value":[${listOf("a", "c").joinToString {
+            """{"id":"$it","subject":"S","receivedDateTime":"2026-01-01T00:00:00Z"}"""
         }}]}"""
         "translateExchangeIds" -> 200 to """{"value":[{"sourceId":"a","targetId":"lasting-a"},{"sourceId":"c","targetId":"lasting-c"}]}"""
         else -> 404 to ""
     }
 
     @Test
-    fun outlookFindsMailByItsLastingIdAndLeavesOutSpam() = runBlocking {
+    fun outlookFindsMailByItsLastingId() = runBlocking {
         save("lasting-a", user = bob)
         server.respond = ::outlook
-        val page = sync.search(bob, searchTermsOf("Big \"blue\\ car\""), null)
+        val page = sync.search(bob, Folder.INBOX, searchTermsOf("Big \"blue\\ car\""), null)
 
         assertEquals(setOf("lasting-a", "lasting-c"), page.ids.map { it.value }.toSet())
         assertEquals(listOf("lasting-c"), page.mails.map { it.id.value })
@@ -147,7 +160,7 @@ class SearchTest {
             val gmailMail = gmail("old")
             var outlookWorks = false
             server.respond = { if ("gmail" in it.path) gmailMail(it) else if (outlookWorks) outlook(it) else 400 to "{}" }
-            val viewModel = SearchViewModel(mails, users, sync)
+            val viewModel = viewModel(Route.CustomFolderRoute("inboxes"))
             viewModel.setText("big")
             assertEquals(listOf("cached"), viewModel.found.first { it.mails.isNotEmpty() }.mails.map { it.id.value })
             assertTrue(viewModel.server.value.isRunning)
@@ -162,12 +175,49 @@ class SearchTest {
             assertEquals(4, viewModel.found.first { it.mails.size > 2 }.mails.size)
             assertEquals(emptyMap(), viewModel.server.first { !it.isRunning }.errors)
 
-            viewModel.setAccount(bob.id)
-            assertTrue(viewModel.found.first { found -> found.mails.none { it.userId == alice.id } }.mails.size <= 2)
             viewModel.setText("")
             assertEquals(emptyList(), viewModel.found.first { it.terms.isEmpty() }.mails)
             assertFalse(viewModel.server.first { it.terms.isEmpty() }.isRunning)
         }
+    }
+
+    @Test
+    fun onlyTheListsFoldersAreSearched() = runBlocking {
+        withTimeout(20_000) {
+            save("inbox", "big")
+            save("sent", "big", folder = Folder.SENT)
+            save("bob's", "big", user = bob)
+            server.respond = gmail()
+            suspend fun found(route: Route.MailList): Set<String> {
+                val viewModel = viewModel(route)
+                viewModel.setText("big")
+                return viewModel.found.first { it.mails.isNotEmpty() }.mails.map { it.id.value }.toSet()
+            }
+            assertEquals(setOf("inbox", "bob's"), found(Route.CustomFolderRoute("inboxes")))
+            assertEquals(setOf("inbox", "sent", "bob's"), found(Route.CustomFolderRoute("sent too")))
+
+            server.requests.clear()
+            val viewModel = viewModel(Route.MailsRoute(alice.id, Folder.SENT))
+            viewModel.setText("big")
+            viewModel.submit()
+            assertEquals(listOf("sent"), viewModel.found.first { it.mails.isNotEmpty() }.mails.map { it.id.value })
+            viewModel.server.first { it.terms.isNotEmpty() && !it.isRunning }
+            assertTrue(server.requests.any { "labelIds=SENT" in it.query })
+        }
+    }
+
+    /** Also when it was in the inbox at the last sync. */
+    @Test
+    fun mailFoundInSpamIsTreatedAsSpam() = runBlocking {
+        save("old", "big")
+        server.respond = gmail("old")
+        val page = sync.search(alice, Folder.SPAM, listOf("big"), null)
+        assertTrue("labelIds=SPAM&includeSpamTrash=true" in server.requests.first().query)
+
+        val spam = FolderSource(alice.id, Folder.SPAM)
+        val found = mails.search(listOf(spam), listOf("big"), mapOf(spam to page.ids), 100).first().single()
+        assertEquals(Folder.FOUND_SPAM, found.folder)
+        assertTrue(found.mayBeFake)
     }
 
     /** Mail sent to yourself is in the inbox and sent mail. */
@@ -177,7 +227,7 @@ class SearchTest {
             for (folder in listOf(Folder.INBOX, Folder.SENT)) mails.saveMails(alice.id, List(300) {
                 Mail(alice.id, MailId("m$it"), "", emptyList(), "big", receivedAtEpochMillis = it.toLong(), folder = folder)
             })
-            val viewModel = SearchViewModel(mails, users, sync)
+            val viewModel = viewModel(Route.CustomFolderRoute("sent too"))
             viewModel.setText("big")
             assertEquals(100, viewModel.found.first { it.mails.isNotEmpty() }.mails.size)
             viewModel.loadMore()
@@ -198,16 +248,16 @@ class SearchTest {
             server.respond = {
                 (if ("pageToken=2" in it.query) gmail("second") else gmail("first", next = "2"))(it)
             }
-            val viewModel = SearchViewModel(mails, users, sync)
-            viewModel.setAccount(alice.id)
+            val viewModel = viewModel(Route.MailsRoute(alice.id, Folder.INBOX))
             viewModel.setText("subject")
             viewModel.submit()
-            assertTrue(viewModel.server.first { it.ids.isNotEmpty() && !it.isRunning }.hasMore)
+            viewModel.server.first { it.ids.isNotEmpty() && !it.isRunning }
             assertEquals(1, viewModel.found.first { it.mails.isNotEmpty() }.mails.size)
 
             viewModel.loadMore()
             assertEquals(2, viewModel.found.first { it.mails.size > 1 }.mails.size)
-            assertFalse(viewModel.server.first { !it.isRunning }.hasMore)
+            viewModel.server.first { !it.isRunning }
+            assertEquals(2, server.requests.count { it.path.endsWith("/messages") })
         }
     }
 }

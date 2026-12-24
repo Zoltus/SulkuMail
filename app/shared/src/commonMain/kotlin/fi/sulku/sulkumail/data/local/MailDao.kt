@@ -43,11 +43,8 @@ interface MailDao {
     )
     fun observeUnreadCounts(): Flow<List<UnreadCount>>
 
-    @Query("SELECT DISTINCT id FROM mails WHERE userId = :userId AND id IN (:ids)")
-    suspend fun getCached(userId: UserId, ids: Collection<MailId>): List<MailId>
-
-    @Query("DELETE FROM mails WHERE folder = :folder")
-    suspend fun deleteFolder(folder: Folder)
+    @Query("DELETE FROM mails WHERE folder IN (:folders)")
+    suspend fun deleteFolders(folders: Collection<Folder>)
 
     @Query("SELECT id FROM mails WHERE userId = :userId AND folder = :folder")
     suspend fun getIds(userId: UserId, folder: Folder): List<MailId>

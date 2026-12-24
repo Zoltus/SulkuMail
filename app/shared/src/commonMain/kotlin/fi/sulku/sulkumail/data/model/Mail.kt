@@ -53,5 +53,5 @@ data class Mail(
     val bodyHtml: String? = null,
 ) {
     /** It may only look like it's from [sender], so what the user allows that sender doesn't apply. */
-    val mayBeFake: Boolean get() = folder == Folder.SPAM || senderCheckFailed
+    val mayBeFake: Boolean get() = folder == Folder.SPAM || folder == Folder.FOUND_SPAM || senderCheckFailed
 }

@@ -45,9 +45,6 @@ import kotlin.time.Instant
 /** Microsoft Graph v1.0 mail. Needs `Mail.ReadWrite`. */
 @Single
 class GraphApi(private val http: HttpClient) : MailApi {
-    /** The IDs of each account's spam and trash folders. */
-    private val hiddenFolders = mutableMapOf<UserId, List<String>>()
-
     /**
      * Pages through the folder; headers and preview come with the list, so nothing is skipped. The
      * cursor comes only at the end, so a download that's cut short starts over.
@@ -114,37 +111,26 @@ class GraphApi(private val http: HttpClient) : MailApi {
         }
     }
 
-    /** Outlook leaves out spam and trash by itself, but doesn't promise it. Shown as other mail, spam would be trusted more. */
     override suspend fun search(
         accessToken: String,
         userId: UserId,
+        folder: Folder,
         terms: List<String>,
         page: String?,
-        missing: suspend (Set<MailId>) -> Set<MailId>,
+        cachedIds: Set<MailId>,
     ): SearchPage {
-        val hidden = hiddenFolders.getOrPut(userId) {
-            listOf(Folder.SPAM, Folder.TRASH).map { folder ->
-                http.fetch<GraphFolder>("$BASE/mailFolders/${folder.graphName}") {
-                    bearerAuth(accessToken)
-                    parameter("\$select", "id")
-                }.id
-            }
-        }
-        val answer: GraphMessagePage = http.fetch(page ?: "$BASE/messages") {
+        val answer: GraphMessagePage = http.fetch(page ?: "$BASE/mailFolders/${folder.graphName}/messages") {
             bearerAuth(accessToken)
             if (page == null) {
                 // All of it in quotes: without them, Outlook answers several words with just the newest mail.
                 parameter("\$search", terms.joinToString(" AND ", "\"", "\"") { quoteTerm(it, "\\\"") })
-                parameter("\$select", "$SELECT,parentFolderId")
+                parameter("\$select", SELECT)
                 parameter("\$top", SEARCH_PAGE)
             }
         }
-        val found = answer.value.filter { it.parentFolderId !in hidden }
-        val lastingIds = lastingIds(accessToken, found.map { it.id })
-        val mails = found.map { it.toMail(userId, Folder.FOUND).copy(id = MailId(lastingIds[it.id] ?: it.id)) }
-        val ids = mails.map { it.id }.toSet()
-        val missingIds = missing(ids)
-        return SearchPage(ids, mails.filter { it.id in missingIds }, answer.nextLink)
+        val lastingIds = lastingIds(accessToken, answer.value.map { it.id })
+        val mails = answer.value.map { it.toMail(userId, folder.found).copy(id = MailId(lastingIds[it.id] ?: it.id)) }
+        return SearchPage(mails.map { it.id }.toSet(), mails.filter { it.id !in cachedIds }, answer.nextLink)
     }
 
     /** A search ignores [IMMUTABLE_IDS], so its IDs are changed to the ones the cached mail has. */
@@ -291,5 +277,5 @@ private val Folder.graphName: String
         Folder.DRAFTS -> "drafts"
         Folder.SPAM -> "junkemail"
         Folder.TRASH -> "deleteditems"
-        Folder.FOUND -> error("Not an Outlook folder")
+        Folder.FOUND, Folder.FOUND_SPAM -> error("Not an Outlook folder")
     }

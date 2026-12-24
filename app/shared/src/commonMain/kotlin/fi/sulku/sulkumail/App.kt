@@ -33,7 +33,6 @@ import fi.sulku.sulkumail.screens.mail.MailScreen
 import fi.sulku.sulkumail.screens.mail_editor.MailEditorScreen
 import fi.sulku.sulkumail.screens.mails.MailsScreen
 import fi.sulku.sulkumail.screens.manage_accounts.ManageAccounts
-import fi.sulku.sulkumail.screens.search.SearchScreen
 import fi.sulku.sulkumail.screens.settings.SettingsScreen
 import fi.sulku.sulkumail.screens.start.StartScreen
 import fi.sulku.sulkumail.sidedrawer.SideDrawer
@@ -76,7 +75,6 @@ fun NavigationRoot(
             serializersModule = SerializersModule {
                 polymorphic(NavKey::class) {
                     subclass(Route.MailEditor::class, Route.MailEditor.serializer())
-                    subclass(Route.Search::class, Route.Search.serializer())
                     subclass(Route.Settings::class, Route.Settings.serializer())
                     subclass(Route.ManageAccounts::class, Route.ManageAccounts.serializer())
                     subclass(Route.MailsRoute::class, Route.MailsRoute.serializer())
@@ -124,15 +122,11 @@ fun NavigationRoot(
                     }
                     is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
                     is Route.MailEditor -> NavEntry(key) { MailEditorScreen() }
-                    is Route.Search -> NavEntry(key) {
-                        SearchScreen(onOpen = { backStack.navigateTo(Route.MailRoute(it.userId, it.id, it.folder)) })
-                    }
                     is Route.MailList -> NavEntry(key) {
                         MailsScreen(
                             route = key,
                             onOpen = { backStack.navigateTo(Route.MailRoute(it.userId, it.id, it.folder)) },
                             onEdit = { backStack.navigateTo(Route.CustomFolderEditor(it.id)) },
-                            onSearch = { backStack.navigateTo(Route.Search) },
                         )
                     }
                     is Route.CustomFolderEditor -> NavEntry(key) {
