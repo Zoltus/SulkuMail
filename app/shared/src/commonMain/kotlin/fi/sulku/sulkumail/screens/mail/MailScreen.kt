@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,9 +55,11 @@ import fi.sulku.sulkumail.components.StarButton
 import fi.sulku.sulkumail.components.dateTimeOf
 import fi.sulku.sulkumail.components.hasRemoteContent
 import fi.sulku.sulkumail.components.isExternalLink
+import fi.sulku.sulkumail.components.linkWarning
 import fi.sulku.sulkumail.components.plainTextToHtml
 import fi.sulku.sulkumail.components.remoteSites
 import fi.sulku.sulkumail.components.strictUrl
+import fi.sulku.sulkumail.components.withoutTracking
 import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
@@ -72,6 +75,7 @@ import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -210,7 +214,15 @@ private fun MailContent(
     }
     val uriHandler = LocalUriHandler.current
     fun openLink(url: String) = runCatching { uriHandler.openUri(strictUrl(url)) }
-    var clickedLink by remember(mail.id) { mutableStateOf<String?>(null) }
+    /** An address and its [linkWarning], while asking whether to open it. */
+    var clickedLink by remember(mail.id) { mutableStateOf<Pair<String, String?>?>(null) }
+    val scope = rememberCoroutineScope()
+    fun askOrOpen(link: String) = scope.launch {
+        val warning = withContext(Dispatchers.Default) { linkWarning(html.orEmpty(), link) }
+        val url = withoutTracking(link)
+        if (warning != null || mail.mayBeFake || remoteContentRules?.askAboutLinks != false) clickedLink = url to warning
+        else openLink(url)
+    }
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = 25.dp, end = 25.dp)) {
@@ -249,12 +261,12 @@ private fun MailContent(
                 remoteContent = remoteContent,
                 onLink = { url ->
                     if (url.startsWith("mailto:", ignoreCase = true)) openLink(url)
-                    else if (isExternalLink(url)) clickedLink = url
+                    else if (isExternalLink(url)) askOrOpen(url)
                 },
                 modifier = bodyModifier,
             )
-            clickedLink?.let { url ->
-                LinkBar(url, onOpen = { openLink(url); clickedLink = null }, onCancel = { clickedLink = null })
+            clickedLink?.let { [url, warning] ->
+                LinkBar(url, warning, onOpen = { openLink(url); clickedLink = null }, onCancel = { clickedLink = null })
             }
         } else {
             // The preview stands in, dimmed, until the body is downloaded.

@@ -50,6 +50,7 @@ import compose.icons.feathericons.ChevronRight
 import compose.icons.feathericons.Cpu
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.Layers
+import compose.icons.feathericons.Link
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Shield
 import compose.icons.feathericons.User
@@ -60,7 +61,6 @@ import fi.sulku.sulkumail.RemoteContentViewModel
 import fi.sulku.sulkumail.data.model.AiSettings
 import fi.sulku.sulkumail.data.model.CustomFolder
 import fi.sulku.sulkumail.data.model.DEFAULT_SUMMARY_INSTRUCTIONS
-import fi.sulku.sulkumail.data.model.RemoteContentRules
 import fi.sulku.sulkumail.data.model.isUnencryptedServer
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -100,7 +100,7 @@ private fun CustomFoldersSection(folders: List<CustomFolder>, onNew: () -> Unit,
     }
 }
 
-/** The senders and sites allowed from the mail view, to take back. */
+/** The senders and sites allowed from the mail view, to take back, and whether links ask. */
 @Composable
 private fun RemoteContentSection(viewModel: RemoteContentViewModel = koinViewModel()) {
     val rules = viewModel.rules.collectAsStateWithLifecycle().value ?: return
@@ -108,7 +108,7 @@ private fun RemoteContentSection(viewModel: RemoteContentViewModel = koinViewMod
         title = "Remote content",
         description = "Images and other content from the internet are blocked, except from senders and sites you allow in a mail.",
     ) {
-        if (rules == RemoteContentRules()) {
+        if (rules.senders.isEmpty() && rules.sites.isEmpty()) {
             SettingsRow(FeatherIcons.Shield, "Nothing is allowed yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val senders = rules.senders.sorted()
@@ -121,6 +121,9 @@ private fun RemoteContentSection(viewModel: RemoteContentViewModel = koinViewMod
             if (index > 0 || senders.isNotEmpty()) RowDivider()
             AllowedRow(FeatherIcons.Globe, site) { viewModel.update { it.copy(sites = it.sites - site) } }
         }
+    }
+    SettingsSection(title = "Links", description = "Links that look suspicious, or are in spam, always ask first.") {
+        SwitchRow(FeatherIcons.Link, "Ask before opening links", rules.askAboutLinks) { on -> viewModel.update { it.copy(askAboutLinks = on) } }
     }
 }
 

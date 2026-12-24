@@ -21,12 +21,13 @@ import fi.sulku.sulkumail.components.linkHost
  * link to another. It's a bar because on desktop a dialog can end up behind the web view.
  */
 @Composable
-internal fun LinkBar(url: String, onOpen: () -> Unit, onCancel: () -> Unit) {
+internal fun LinkBar(url: String, warning: String?, onOpen: () -> Unit, onCancel: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 25.dp, top = 8.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Open ${linkHost(url)}?", style = MaterialTheme.typography.titleMedium)
                 Text(url, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                warning?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
             TextButton(onClick = onCancel) { Text("Cancel") }
             Button(onClick = onOpen) { Text("Open") }

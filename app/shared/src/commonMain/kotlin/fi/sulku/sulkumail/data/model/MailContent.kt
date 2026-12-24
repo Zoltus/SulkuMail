@@ -42,11 +42,10 @@ private val riskyTypes = setOf(
     "rdp", "library-ms", "search-ms", "searchconnector-ms",
     // Other systems, and Java
     "jar", "jnlp", "apk", "dmg", "pkg", "command", "sh", "run", "desktop", "appimage", "deb", "rpm", "webloc", "terminal", "workflow", "py", "pyw",
-    // Archives: they hide what's inside, and with a password also from the mail service's virus scan
-    "zip", "7z", "rar", "cab", "tar", "gz", "tgz", "bz2", "xz", "ace", "arj",
-    // Office files with macros, add-ins or embedded files, and web pages
+    // Office files with macros, add-ins or embedded files, and web pages. Not archives or old Office files: they're
+    // so common that people would stop reading the warning.
     "docm", "dotm", "xlsm", "xltm", "xlam", "xlsb", "xll", "pptm", "potm", "ppam", "ppsm", "one", "iqy", "slk",
-    "doc", "dot", "xls", "xlt", "xla", "ppt", "pps", "pot", "ppa", "rtf", "pub", "mdb", "accdb", "accde", "accdr",
+    "xla", "ppa", "pub", "mdb", "accdb", "accde", "accdr",
     "html", "htm", "xhtml", "shtml", "mht", "mhtml", "svg",
 )
 
