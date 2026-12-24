@@ -44,6 +44,7 @@ import compose.icons.feathericons.FileText
 import compose.icons.feathericons.Inbox
 import compose.icons.feathericons.Layers
 import compose.icons.feathericons.Menu
+import compose.icons.feathericons.Search
 import compose.icons.feathericons.Send
 import compose.icons.feathericons.Settings
 import compose.icons.feathericons.Trash2
@@ -137,6 +138,7 @@ private fun ColumnScope.DrawerContent(
     DrawerItem("New mail", FeatherIcons.Edit, selected = current == Route.MailEditor) {
         onNavigate(Route.MailEditor)
     }
+    DrawerItem("Search", FeatherIcons.Search, selected = current == Route.Search) { onNavigate(Route.Search) }
     HorizontalDivider(Modifier.padding(vertical = 4.dp))
 
     // Takes the free space, so the bottom items stay at the bottom; scrolls when there are many accounts.
@@ -227,7 +229,7 @@ private fun AccountItem(user: User, unread: Int, openFolder: Folder?, onOpenFold
         exit = shrinkVertically() + fadeOut(),
     ) {
         Column(Modifier.padding(start = 12.dp)) {
-            Folder.entries.forEach { folder ->
+            Folder.real.forEach { folder ->
                 val count = if (folder == Folder.INBOX) unread else 0
                 DrawerItem(folder.label(user.provider), folder.icon, selected = folder == openFolder, count) {
                     onOpenFolder(
@@ -276,4 +278,5 @@ private val Folder.icon: ImageVector
         Folder.DRAFTS -> FeatherIcons.FileText
         Folder.SPAM -> FeatherIcons.AlertOctagon
         Folder.TRASH -> FeatherIcons.Trash2
+        Folder.FOUND -> FeatherIcons.Search
     }

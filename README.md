@@ -50,7 +50,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Download attachments
 - [x] Mark as read, star and delete
 - [ ] Send mail
-- [ ] Search
+- [x] Search: downloaded mail right away, then the rest from Gmail and Outlook
 
 **AI** (your own server, nothing goes through SulkuMail)
 - [x] Settings for an OpenAI-compatible server, e.g. Ollama on your computer (off until you turn it on)

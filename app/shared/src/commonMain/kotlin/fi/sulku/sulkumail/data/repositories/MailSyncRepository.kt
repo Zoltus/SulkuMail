@@ -13,6 +13,7 @@ import fi.sulku.sulkumail.data.model.syncWindowFor
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.MailApiException
 import fi.sulku.sulkumail.data.remote.MailChanges
+import fi.sulku.sulkumail.data.remote.SearchPage
 import fi.sulku.sulkumail.data.remote.gmail.GmailApi
 import fi.sulku.sulkumail.data.remote.graph.GraphApi
 import fi.sulku.sulkumail.data.remote.receivedSince
@@ -89,6 +90,15 @@ class MailSyncRepository(
         mails.removeMails(user.id, folder, mails.cachedIds(user.id, folder) - contents.ids)
         mails.saveSyncPoint(SyncPoint(user.id, folder, window, contents.cursor))
         emptyList()
+    }
+
+    /**
+     * Asks the server for mail with every one of [terms], as it also finds what isn't cached: old mail, and the text of
+     * mail that hasn't been opened. Mail missing from the cache is saved in [Folder.FOUND].
+     */
+    suspend fun search(user: User, terms: List<String>, page: String?): SearchPage = remote(user) { api, accessToken ->
+        api.search(accessToken, user.id, terms, page, missing = { it - mails.cachedIds(user.id, it) })
+            .also { mails.saveMails(user.id, it.mails) }
     }
 
     /** Downloads the mail's body and attachment details into the cache. */

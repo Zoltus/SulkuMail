@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Edit2
 import compose.icons.feathericons.RefreshCw
+import compose.icons.feathericons.Search
 import fi.sulku.sulkumail.MailsViewModel
 import fi.sulku.sulkumail.ShownFolder
 import fi.sulku.sulkumail.SyncState
@@ -54,6 +55,7 @@ fun MailsScreen(
     route: Route.MailList,
     onOpen: (Mail) -> Unit,
     onEdit: (Route.CustomFolderRoute) -> Unit,
+    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MailsViewModel = koinViewModel { parametersOf(route) },
 ) {
@@ -101,6 +103,7 @@ fun MailsScreen(
                     )
                 }
             }
+            IconButton(onClick = onSearch) { Icon(FeatherIcons.Search, contentDescription = "Search") }
             if (route is Route.CustomFolderRoute) {
                 IconButton(onClick = { onEdit(route) }) {
                     Icon(FeatherIcons.Edit2, contentDescription = "Edit folder")
@@ -149,7 +152,7 @@ fun MailsScreen(
 }
 
 @Composable
-private fun MailRow(mail: Mail, account: String?, onClick: () -> Unit, onStar: (Boolean) -> Unit) {
+internal fun MailRow(mail: Mail, account: String?, onClick: () -> Unit, onStar: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 25.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

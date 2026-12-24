@@ -48,7 +48,7 @@ class BackgroundSync(
     /** The inbox, and the folders opened before: the others may have years of mail nobody has asked for. */
     private suspend fun fetchAll(user: User) {
         val downloaded = mutableMapOf<String, MailChanges>()
-        for (folder in Folder.entries) {
+        for (folder in Folder.real) {
             val arrived = fetch(user, folder, downloaded)
             if (folder == Folder.INBOX && arrived.isNotEmpty()) newMail.emit(arrived)
         }

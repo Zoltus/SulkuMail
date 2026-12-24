@@ -13,6 +13,14 @@ enum class Folder(val label: String) {
     DRAFTS("Drafts"),
     SPAM("Spam"),
     TRASH("Trash"),
+
+    /** Mail that a search found on the server and that isn't in the cached folders. Not listed anywhere else. */
+    FOUND("Found");
+
+    companion object {
+        /** The folders that mail accounts have. */
+        val real = entries - FOUND
+    }
 }
 
 /** The folder's name as [provider]'s own wording. Outlook uses "Deleted Items" and Google "trash */

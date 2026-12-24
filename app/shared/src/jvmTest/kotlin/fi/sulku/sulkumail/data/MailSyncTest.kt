@@ -322,8 +322,8 @@ class MailSyncTest {
     @Test
     fun allSentMailAndDraftsAreDownloadedWhateverTheHistorySetting() = runBlocking {
         server.respond = { delta(1, graphMail("old", received = "2001-01-01T00:00:00Z")) }
-        Folder.entries.forEach { sync(outlookId, it) }
-        assertEquals(listOf(Folder.SENT, Folder.DRAFTS), Folder.entries.filter { "old" in cached(outlookId, it) })
+        Folder.real.forEach { sync(outlookId, it) }
+        assertEquals(listOf(Folder.SENT, Folder.DRAFTS), Folder.real.filter { "old" in cached(outlookId, it) })
 
         // Also when only the last month's was downloaded before.
         server.respond = ::gmailMailbox

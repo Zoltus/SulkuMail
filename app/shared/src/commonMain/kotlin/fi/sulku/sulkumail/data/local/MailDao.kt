@@ -2,6 +2,8 @@ package fi.sulku.sulkumail.data.local
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.room.RoomRawQuery
 import androidx.room.Transaction
 import androidx.room.Upsert
 import fi.sulku.sulkumail.data.model.Attachment
@@ -13,15 +15,22 @@ import fi.sulku.sulkumail.data.model.UnreadCount
 import fi.sulku.sulkumail.data.model.UserId
 import kotlinx.coroutines.flow.Flow
 
+/** For lists, so without the bodies and summaries: with images inside they can be megabytes each. */
+internal const val SELECT_FOR_LIST =
+    "SELECT userId, id, sender, recipients, subject, NULL AS body, receivedAtEpochMillis, cc, bcc, labels, threadId, " +
+        "isRead, isStarred, preview, folder, NULL AS bodyHtml, attachments, NULL AS summary, senderCheckFailed FROM mails "
+
 @Dao
 interface MailDao {
     @Query("SELECT * FROM mails WHERE userId = :userId ORDER BY receivedAtEpochMillis DESC, id")
     fun observeMails(userId: UserId): Flow<List<Mail>>
 
-    /** For the list, so without the bodies and summaries: with images inside they can be megabytes each. */
+    /** See [searchQuery]. */
+    @RawQuery(observedEntities = [Mail::class])
+    fun observeSearch(query: RoomRawQuery): Flow<List<Mail>>
+
     @Query(
-        "SELECT userId, id, sender, recipients, subject, NULL AS body, receivedAtEpochMillis, cc, bcc, labels, threadId, " +
-            "isRead, isStarred, preview, folder, NULL AS bodyHtml, attachments, NULL AS summary, senderCheckFailed FROM mails " +
+        SELECT_FOR_LIST +
             "WHERE userId = :userId AND folder = :folder AND (NOT :unreadOnly OR isRead = 0) AND (NOT :starredOnly OR isStarred) " +
             "ORDER BY receivedAtEpochMillis DESC, id LIMIT :limit"
     )
@@ -33,6 +42,12 @@ interface MailDao {
             "GROUP BY userId, folders"
     )
     fun observeUnreadCounts(): Flow<List<UnreadCount>>
+
+    @Query("SELECT DISTINCT id FROM mails WHERE userId = :userId AND id IN (:ids)")
+    suspend fun getCached(userId: UserId, ids: Collection<MailId>): List<MailId>
+
+    @Query("DELETE FROM mails WHERE folder = :folder")
+    suspend fun deleteFolder(folder: Folder)
 
     @Query("SELECT id FROM mails WHERE userId = :userId AND folder = :folder")
     suspend fun getIds(userId: UserId, folder: Folder): List<MailId>

@@ -22,7 +22,7 @@ data class CustomFolder(
 
     /** The folders shown, in [users]' order. Folders of removed accounts are left out. */
     fun sourcesIn(users: List<User>): List<FolderSource> = users.flatMap { user ->
-        Folder.entries.filter { includes(user.id, it) }.map { FolderSource(user.id, it) }
+        Folder.real.filter { includes(user.id, it) }.map { FolderSource(user.id, it) }
     }
 }
 

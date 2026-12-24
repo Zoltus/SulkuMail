@@ -6,10 +6,12 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
+import fi.sulku.sulkumail.data.model.quoteTerm
 import fi.sulku.sulkumail.data.remote.FolderContents
 import fi.sulku.sulkumail.data.remote.InlineImage
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.MailChanges
+import fi.sulku.sulkumail.data.remote.SearchPage
 import fi.sulku.sulkumail.data.remote.allowSlowDownload
 import fi.sulku.sulkumail.data.remote.canShowInline
 import fi.sulku.sulkumail.data.remote.failedOutlookSenderCheck
@@ -19,9 +21,11 @@ import fi.sulku.sulkumail.data.remote.inlineImageIds
 import fi.sulku.sulkumail.data.remote.mapNotNullParallel
 import fi.sulku.sulkumail.data.remote.nullOn
 import fi.sulku.sulkumail.data.remote.receivedSince
+import fi.sulku.sulkumail.data.remote.retryWhenBusy
 import fi.sulku.sulkumail.data.remote.valuesOf
 import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
+import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.accept
 import io.ktor.client.request.bearerAuth
@@ -41,6 +45,8 @@ import kotlin.time.Instant
 /** Microsoft Graph v1.0 mail. Needs `Mail.ReadWrite`. */
 @Single
 class GraphApi(private val http: HttpClient) : MailApi {
+    /** The IDs of each account's spam and trash folders. */
+    private val hiddenFolders = mutableMapOf<UserId, List<String>>()
 
     /**
      * Pages through the folder; headers and preview come with the list, so nothing is skipped. The
@@ -106,6 +112,52 @@ class GraphApi(private val http: HttpClient) : MailApi {
             onPage(page.value)
             next = page.nextLink ?: return page.deltaLink ?: error("Outlook sent an incomplete answer. Try again.")
         }
+    }
+
+    /** Outlook leaves out spam and trash by itself, but doesn't promise it. Shown as other mail, spam would be trusted more. */
+    override suspend fun search(
+        accessToken: String,
+        userId: UserId,
+        terms: List<String>,
+        page: String?,
+        missing: suspend (Set<MailId>) -> Set<MailId>,
+    ): SearchPage {
+        val hidden = hiddenFolders.getOrPut(userId) {
+            listOf(Folder.SPAM, Folder.TRASH).map { folder ->
+                http.fetch<GraphFolder>("$BASE/mailFolders/${folder.graphName}") {
+                    bearerAuth(accessToken)
+                    parameter("\$select", "id")
+                }.id
+            }
+        }
+        val answer: GraphMessagePage = http.fetch(page ?: "$BASE/messages") {
+            bearerAuth(accessToken)
+            if (page == null) {
+                // All of it in quotes: without them, Outlook answers several words with just the newest mail.
+                parameter("\$search", terms.joinToString(" AND ", "\"", "\"") { quoteTerm(it, "\\\"") })
+                parameter("\$select", "$SELECT,parentFolderId")
+                parameter("\$top", SEARCH_PAGE)
+            }
+        }
+        val found = answer.value.filter { it.parentFolderId !in hidden }
+        val lastingIds = lastingIds(accessToken, found.map { it.id })
+        val mails = found.map { it.toMail(userId, Folder.FOUND).copy(id = MailId(lastingIds[it.id] ?: it.id)) }
+        val ids = mails.map { it.id }.toSet()
+        val missingIds = missing(ids)
+        return SearchPage(ids, mails.filter { it.id in missingIds }, answer.nextLink)
+    }
+
+    /** A search ignores [IMMUTABLE_IDS], so its IDs are changed to the ones the cached mail has. */
+    private suspend fun lastingIds(accessToken: String, ids: List<String>): Map<String, String?> {
+        if (ids.isEmpty()) return emptyMap()
+        val answer: GraphIds = retryWhenBusy {
+            http.post("$BASE/translateExchangeIds") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(GraphIdChange(ids, sourceIdType = "restId", targetIdType = "restImmutableEntryId"))
+            }
+        }.body()
+        return answer.value.associate { it.sourceId to it.targetId }
     }
 
     /** Null if the message was deleted meanwhile. */
@@ -218,6 +270,7 @@ class GraphApi(private val http: HttpClient) : MailApi {
     private companion object {
         const val BASE = "https://graph.microsoft.com/v1.0/me"
         const val PAGE_SIZE = 100
+        const val SEARCH_PAGE = 50
         const val FILTER_LIMIT = 5000
 
         /** Concurrent requests; Graph allows four per mailbox. */
@@ -238,4 +291,5 @@ private val Folder.graphName: String
         Folder.DRAFTS -> "drafts"
         Folder.SPAM -> "junkemail"
         Folder.TRASH -> "deleteditems"
+        Folder.FOUND -> error("Not an Outlook folder")
     }

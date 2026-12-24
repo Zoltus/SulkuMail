@@ -6,11 +6,13 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
+import fi.sulku.sulkumail.data.model.quoteTerm
 import fi.sulku.sulkumail.data.model.splitAddresses
 import fi.sulku.sulkumail.data.remote.FolderContents
 import fi.sulku.sulkumail.data.remote.InlineImage
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.MailChanges
+import fi.sulku.sulkumail.data.remote.SearchPage
 import fi.sulku.sulkumail.data.remote.allowSlowDownload
 import fi.sulku.sulkumail.data.remote.canShowInline
 import fi.sulku.sulkumail.data.remote.decodeHtmlEntities
@@ -88,7 +90,7 @@ class GmailApi(private val http: HttpClient) : MailApi {
         } while (pageToken != null)
 
         val mails = getHeaders(accessToken, changedIds)
-            .flatMap { mail -> Folder.entries.filter { mail.isIn(it) }.map { mail.toMail(userId, it) } }
+            .flatMap { mail -> Folder.real.filter { mail.isIn(it) }.map { mail.toMail(userId, it) } }
         return MailChanges(changedIds, mails, cursor = historyId)
     }
 
@@ -110,6 +112,24 @@ class GmailApi(private val http: HttpClient) : MailApi {
             pageToken = page.nextPageToken
         } while (pageToken != null)
         return ids
+    }
+
+    override suspend fun search(
+        accessToken: String,
+        userId: UserId,
+        terms: List<String>,
+        page: String?,
+        missing: suspend (Set<MailId>) -> Set<MailId>,
+    ): SearchPage {
+        val found: GmailMessageList = http.fetch("$BASE/messages") {
+            bearerAuth(accessToken)
+            parameter("q", terms.joinToString(" ") { quoteTerm(it, "\"") })
+            parameter("maxResults", SEARCH_PAGE)
+            page?.let { parameter("pageToken", it) }
+        }
+        val ids = found.messages.map { MailId(it.id) }.toSet()
+        val mails = getHeaders(accessToken, missing(ids)).map { it.toMail(userId, Folder.FOUND) }
+        return SearchPage(ids, mails, found.nextPageToken)
     }
 
     private suspend fun getHeaders(accessToken: String, ids: Collection<MailId>): List<GmailMessage> =
@@ -198,6 +218,7 @@ class GmailApi(private val http: HttpClient) : MailApi {
 
         /** Concurrent message requests; Gmail rejects too many at once per user. */
         const val PARALLEL = 10
+        const val SEARCH_PAGE = 50
     }
 }
 
@@ -208,6 +229,7 @@ private val Folder.gmailLabel: String
         Folder.DRAFTS -> "DRAFT"
         Folder.SPAM -> "SPAM"
         Folder.TRASH -> "TRASH"
+        Folder.FOUND -> error("Not a Gmail folder")
     }
 
 /** The first text and HTML bodies (multipart/alternative puts both side by side) and the parts that are files. */

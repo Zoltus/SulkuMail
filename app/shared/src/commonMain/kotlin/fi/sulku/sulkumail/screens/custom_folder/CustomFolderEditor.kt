@@ -118,7 +118,7 @@ private fun FolderChips(
     isEnabled: (Folder) -> Boolean = { true },
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Folder.entries.forEach { folder ->
+        Folder.real.forEach { folder ->
             FilterChip(
                 selected = isSelected(folder),
                 onClick = { onToggle(folder) },
