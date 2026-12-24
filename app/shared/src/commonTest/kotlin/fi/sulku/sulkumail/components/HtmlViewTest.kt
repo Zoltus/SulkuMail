@@ -81,6 +81,16 @@ class HtmlViewTest {
     }
 
     @Test
+    fun framesCantHideTags() {
+        val html = "<iframe srcdoc=\"&lt;meta http-equiv=refresh&gt;\"></iframe><IFRAME/src=x>"
+        for (remote in listOf(RemoteContent.None, RemoteContent.All)) {
+            val page = mailHtmlDocument(html, remote)
+            assertTrue("<x-iframe srcdoc=" in page)
+            assertTrue("<x-IFRAME/src=x>" in page)
+        }
+    }
+
+    @Test
     fun plainTextIsntReadAsHtml() {
         assertTrue("a &lt;b&gt; &amp;amp;" in plainTextToHtml("a <b> &amp;"))
     }

@@ -88,5 +88,6 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 
 ## Tests
 - Desktop: `./gradlew :app:shared:jvmTest`
+- Windows app without Java, its mail view (needs Visual Studio's C++ tools): `./gradlew :app:desktopNative:test`
 - Android: `./gradlew :app:shared:testAndroidHostTest`
 - iOS: `./gradlew :app:shared:iosSimulatorArm64Test`

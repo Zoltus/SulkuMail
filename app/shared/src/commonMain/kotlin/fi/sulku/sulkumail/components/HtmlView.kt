@@ -56,11 +56,12 @@ internal fun mailHtmlDocument(html: String, remoteContent: RemoteContent): Strin
 /**
  * Tags the policy doesn't cover. `<meta>` can open another page as soon as the mail is shown, and
  * `<base>` changes where links go. `<link>` can make the engine look up a server's address, which
- * tells the sender the mail was opened. They're renamed to a tag that does nothing; removing them
+ * tells the sender the mail was opened. `<iframe>` can hold all of these where they aren't seen here:
+ * `srcdoc="&lt;meta ...`. They're renamed to a tag that does nothing; removing them
  * could join the text around them into a new one.
  */
-private val pageTags = Regex("""(?i)<(?=(?:meta|base)[\s/>])""")
-private val pageAndLinkTags = Regex("""(?i)<(?=(?:meta|base|link)[\s/>])""")
+private val pageTags = Regex("""(?i)<(?=(?:meta|base|iframe)[\s/>])""")
+private val pageAndLinkTags = Regex("""(?i)<(?=(?:meta|base|iframe|link)[\s/>])""")
 
 /** For plain text too long for a normal text field; the web view shows any length. */
 fun plainTextToHtml(text: String): String =

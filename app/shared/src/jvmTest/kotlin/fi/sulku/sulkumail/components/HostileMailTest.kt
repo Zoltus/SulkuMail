@@ -57,6 +57,7 @@ class HostileMailTest {
             <link rel="stylesheet" href="$url/link"><link rel="prefetch" href="$url/prefetch">
             <base href="$url/"><img src="base"><iframe src="$url/iframe"></iframe>
             <iframe srcdoc="<meta http-equiv='refresh' content='0;url=$url/srcdoc'>"></iframe>
+            <iframe srcdoc="&lt;meta http-equiv='refresh' content='0;url=$url/hidden'>&lt;link rel='preconnect' href='$url'>"></iframe>
             <object data="$url/object"></object><embed src="$url/embed"><video src="$url/video" poster="$url/poster"></video>
             <svg><image href="$url/svg"/></svg><script>new Image().src = "$url/script"</script>
             <img src="x" onerror="new Image().src = '$url/onerror'">

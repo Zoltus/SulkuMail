@@ -15,16 +15,22 @@ dependencies {
     implementation(project(":app:desktopApp"))
     compileOnly(libs.graalvm.nativeimage) // Used only while GraalVM builds the app, see KSafeKeyMove.
     webView2(libs.webview2)
+
+    testImplementation(project(":app:shared"))
+    testImplementation(libs.compose.foundation)
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.jna.platform) // Clicks in the web view.
+    // Compose's compiler for the tests only: it adds a field to KSafeKeyMove, which GraalVM doesn't accept.
+    "kotlinCompilerPluginClasspathTest"(libs.compose.compilerPlugin)
 }
 
 abstract class NativeImage @Inject constructor(
     private val exec: ExecOperations,
     private val files: FileSystemOperations,
-    private val archives: ArchiveOperations,
 ) : DefaultTask() {
     @get:Classpath abstract val classpath: ConfigurableFileCollection
     @get:InputDirectory abstract val sources: DirectoryProperty
-    @get:InputFiles abstract val webView2: ConfigurableFileCollection
+    @get:InputFiles abstract val dll: ConfigurableFileCollection
     @get:Nested abstract val graalVm: Property<JavaLauncher>
     @get:OutputDirectory abstract val output: DirectoryProperty
 
@@ -35,12 +41,7 @@ abstract class NativeImage @Inject constructor(
         val graal = graalVm.get().metadata.installationPath.asFile
         files.delete { delete(out) }
         out.mkdirs()
-        val webView2Files = File(temporaryDir, "webview2")
-        files.sync { from(archives.zipTree(webView2.singleFile)); into(webView2Files) }
-        exec.exec {
-            workingDir = temporaryDir
-            commandLine("cmd", "/c", File(source, "webview2.bat"), webView2Files, graal, File(out, "webview2.dll"))
-        }
+        files.copy { from(dll); into(out) }
 
         // In a file, as Windows limits how long a command can be.
         val arguments = File(temporaryDir, "arguments.txt")
@@ -82,15 +83,38 @@ abstract class NativeImage @Inject constructor(
     }
 }
 
+val graalVmLauncher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(25)
+    vendor = JvmVendorSpec.GRAAL_VM
+    nativeImageCapable = true
+}
+
+val isWindows = System.getProperty("os.name").startsWith("Windows")
+val dllPath: String = layout.buildDirectory.file("webview2/webview2.dll").get().asFile.path
+
+val webView2Dll = tasks.register<Exec>("webView2Dll") {
+    enabled = isWindows
+    inputs.files("windows", webView2)
+    outputs.file(dllPath)
+    workingDir = temporaryDir
+    commandLine("cmd", "/c", file("windows/webview2.bat"))
+    val needed = listOf(webView2.elements.map { it.single() }, graalVmLauncher.map { it.metadata.installationPath })
+    val dll = dllPath
+    argumentProviders.add { needed.map { it.get().asFile.path } + dll }
+}
+
+tasks.test { // Shows hostile mails in the real WebView2, in a small window.
+    enabled = isWindows
+    inputs.files(webView2Dll)
+    systemProperty("sulkumail.webview2", dllPath)
+    systemProperty("user.home", temporaryDir.path) // WebView2's files go there.
+}
+
 tasks.register<NativeImage>("nativeImage") {
     group = "compose desktop"
     classpath.from(tasks.jar, configurations.runtimeClasspath.map { jars -> jars.filter { !it.name.startsWith("javafx-") } })
     sources = layout.projectDirectory.dir("windows")
-    webView2.from(configurations["webView2"])
-    graalVm = javaToolchains.launcherFor {
-        languageVersion = JavaLanguageVersion.of(25)
-        vendor = JvmVendorSpec.GRAAL_VM
-        nativeImageCapable = true
-    }
+    dll.from(webView2Dll)
+    graalVm = graalVmLauncher
     output = layout.buildDirectory.dir("native/SulkuMail")
 }

@@ -176,7 +176,9 @@ struct View {
     HRESULT answer(ICoreWebView2WebResourceRequestedEventArgs* event) {
         ComPtr<ICoreWebView2WebResourceRequest> request;
         ComPtr<ICoreWebView2WebResourceResponse> response;
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT kind = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT;
         LPWSTR uri = nullptr;
+        event->get_ResourceContext(&kind);
         event->get_Request(&request);
         request->get_Uri(&uri);
         std::wstring url = uri ? uri : L"";
@@ -185,7 +187,8 @@ struct View {
             ComPtr<IStream> body;
             body.Attach(SHCreateMemStream((const BYTE*)html.data(), (UINT)html.size()));
             environment->CreateWebResourceResponse(body.Get(), 200, L"OK", L"Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer", &response);
-        } else if (!online || url.rfind(L"https://mail.invalid/", 0) == 0) {
+        } else if (!online || kind == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT || url.rfind(L"https://mail.invalid/", 0) == 0) {
+            // Other pages are refused even then: WebView2 asks for a clicked link before `leave` stops it, which would tell the site.
             environment->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &response);
         } else return S_OK;
         return event->put_Response(response.Get());
