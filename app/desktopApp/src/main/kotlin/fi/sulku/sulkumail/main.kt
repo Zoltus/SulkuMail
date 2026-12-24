@@ -55,7 +55,8 @@ fun main(args: Array<String>) {
             onCloseRequest = { if (settings.keepRunning) isOpen = false else quit() },
             state = windowState,
             visible = isOpen,
-            title = "SulkuMail2026",
+            title = "SulkuMail",
+            icon = AppIcon,
         ) {
             LaunchedEffect(Unit) {
                 for (request in openRequests) {

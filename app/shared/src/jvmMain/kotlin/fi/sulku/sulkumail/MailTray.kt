@@ -53,7 +53,7 @@ suspend fun canStartInTray(): Boolean =
 fun ApplicationScope.MailTray(settings: BackgroundSettings, onOpen: () -> Unit, onQuit: () -> Unit) {
     if (!settings.hasTrayIcon) return
     val state = rememberTrayState()
-    Tray(TrayIcon, state, tooltip = "SulkuMail", onAction = onOpen) {
+    Tray(AppIcon, state, tooltip = "SulkuMail", onAction = onOpen) {
         Item("Open SulkuMail", onClick = onOpen)
         Item("Quit", onClick = onQuit)
     }
@@ -99,8 +99,8 @@ private fun isInFront(): Boolean {
     return window !is Frame || window.extendedState and Frame.ICONIFIED == 0
 }
 
-/** An envelope on a colored square, which shows on both light and dark taskbars. */
-private object TrayIcon : Painter() {
+/** For the tray and the window: an envelope on a colored square, which shows on both light and dark taskbars. */
+object AppIcon : Painter() {
     override val intrinsicSize = Size(32f, 32f)
 
     override fun DrawScope.onDraw() {
