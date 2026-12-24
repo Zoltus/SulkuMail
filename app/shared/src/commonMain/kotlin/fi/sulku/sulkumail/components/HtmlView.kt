@@ -42,6 +42,8 @@ internal fun mailHtmlDocument(html: String, remoteContent: RemoteContent): Strin
         RemoteContent.All -> "https: http:"
     }
     val safeHtml = html.replace(if (remoteContent == RemoteContent.All) pageTags else pageAndLinkTags, "<x-")
+        // Turns off the mail's dark colors: on a dark system it would use its white text on this white page.
+        .replace("color-scheme", "x-color-scheme", ignoreCase = true)
     // The viewport has no initial-scale: that would keep phones from zooming wide newsletters out to fit.
     return """
         <!DOCTYPE html>

@@ -146,6 +146,15 @@ class HostileMailTest {
         }
     }
 
+    /** The page is white even when Windows is dark, so a mail mustn't switch to its white text. Finds that only on a dark Windows. */
+    @Test
+    fun mailsDontUseTheirDarkColors() {
+        if (!hasScreen) return
+        val dark = "@media (prefers-color-scheme: dark) { body { background: url('${allowed.url}/dark') } }"
+        open("<style>body { background: url('${allowed.url}/light') } $dark</style>Mail", RemoteContent.Sites(setOf(allowed.host)))
+        assertEquals(listOf("/light"), allowed.connections.filter { it != NO_REQUEST })
+    }
+
     @Test
     fun aMailCantOpenPagesByItself() {
         if (!hasScreen) return

@@ -81,6 +81,12 @@ class HtmlViewTest {
     }
 
     @Test
+    fun darkColorsAreTurnedOff() {
+        val html = "<style>@media (prefers-color-scheme: dark) {} :root { Color-Scheme: dark }</style>"
+        assertTrue("(prefers-x-color-scheme: dark) {} :root { x-color-scheme: dark }" in mailHtmlDocument(html, RemoteContent.All))
+    }
+
+    @Test
     fun framesCantHideTags() {
         val html = "<iframe srcdoc=\"&lt;meta http-equiv=refresh&gt;\"></iframe><IFRAME/src=x>"
         for (remote in listOf(RemoteContent.None, RemoteContent.All)) {
