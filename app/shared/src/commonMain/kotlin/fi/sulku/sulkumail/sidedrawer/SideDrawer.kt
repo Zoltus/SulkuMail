@@ -48,6 +48,7 @@ import compose.icons.feathericons.Send
 import compose.icons.feathericons.Settings
 import compose.icons.feathericons.Trash2
 import compose.icons.feathericons.Users
+import fi.sulku.sulkumail.components.CoverWebView
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.model.CustomFolder
 import fi.sulku.sulkumail.data.model.Folder
@@ -98,6 +99,7 @@ fun SideDrawer(
                 content = content,
             )
         } else {
+            if (drawerState.isOpen || drawerState.isAnimationRunning) CoverWebView()
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 drawerContent = {

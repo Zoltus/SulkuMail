@@ -28,6 +28,7 @@ import kotlin.time.Duration.Companion.seconds
 /** JavaFX's WebView (WebKit) inside a Swing panel, since Compose for desktop has no web view. */
 @Composable
 internal actual fun PageView(page: String, remoteContent: RemoteContent, onLink: (url: String) -> Unit, modifier: Modifier) {
+    if (WebView2.isUsed) return WebView2Page(page, remoteContent, onLink, modifier)
     val currentOnLink by rememberUpdatedState(onLink)
     val panel = remember { MailWebPanels.take() }
     DisposableEffect(panel) { onDispose { MailWebPanels.giveBack(panel) } }
@@ -43,6 +44,7 @@ internal actual fun PageView(page: String, remoteContent: RemoteContent, onLink:
  * in the background once the app has opened. Call it on the UI thread.
  */
 suspend fun prepareHtmlView() {
+    if (WebView2.isUsed) return // Quick to start, and takes memory while open.
     delay(2.seconds)
     withContext(Dispatchers.IO) {
         try {

@@ -28,6 +28,12 @@ dependencyResolutionManagement {
         maven("https://pkgs.dev.azure.com/MicrosoftDeviceSDK/DuoSDK-Public/_packaging/Duo-SDK-Feed/maven/v1") {
             mavenContent { includeGroup("com.microsoft.device.display") }
         }
+        // WebView2's files for C++, used by app/desktopNative.
+        ivy("https://api.nuget.org/v3-flatcontainer") {
+            patternLayout { artifact("[module]/[revision]/[module].[revision].nupkg") }
+            metadataSources { artifact() }
+            content { includeGroup("nuget") }
+        }
     }
 }
 
@@ -37,4 +43,5 @@ plugins {
 
 include(":app:androidApp")
 include(":app:desktopApp")
+include(":app:desktopNative")
 include(":app:shared")

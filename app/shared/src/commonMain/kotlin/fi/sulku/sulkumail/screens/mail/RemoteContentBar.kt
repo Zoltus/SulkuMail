@@ -35,6 +35,7 @@ import compose.icons.feathericons.Eye
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.User
 import compose.icons.feathericons.X
+import fi.sulku.sulkumail.components.CoverWebView
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.RemoteContentRules
 import fi.sulku.sulkumail.data.model.emailOf
@@ -75,6 +76,7 @@ internal fun RemoteContentBar(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier.width(300.dp).padding(horizontal = 6.dp),
                 ) {
+                    CoverWebView()
                     @Composable
                     fun Choice(icon: ImageVector, text: String, onClick: () -> Unit) =
                         MenuRow(icon, text, onClick = { open = false; onClick() })

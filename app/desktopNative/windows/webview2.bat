@@ -1,0 +1,7 @@
+@echo off
+rem Compiles webview2.cpp. Arguments: the WebView2 SDK's folder, GraalVM's folder, the dll to make.
+for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS=%%i
+if not defined VS echo Visual Studio's C++ tools are needed. & exit /b 1
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
+cl /nologo /LD /O2 /MT /EHsc /W3 /std:c++17 /DUNICODE /I"%~2\include" /I"%~2\include\win32" /I"%~1\build\native\include" "%~dp0webview2.cpp" ^
+  /link "%~1\build\native\x64\WebView2LoaderStatic.lib" "%~2\lib\jawt.lib" user32.lib ole32.lib advapi32.lib shell32.lib shlwapi.lib version.lib /OUT:"%~3"

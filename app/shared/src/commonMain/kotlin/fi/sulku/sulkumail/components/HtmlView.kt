@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * Shows an HTML mail in the platform's browser engine: Android WebView, iOS WKWebView, or
- * JavaFX's WebView (WebKit) on desktop. Scripts never run. Content from the internet (images,
+ * JavaFX's WebView (WebKit) on desktop (WebView2 in the GraalVM build). Scripts never run. Content from the internet (images,
  * styles, fonts) loads only as [remoteContent] allows, since loading it tells the sender when
  * and where the mail was opened. Clicked links go to [onLink] instead of opening in the view.
  */
@@ -33,7 +33,7 @@ internal expect fun PageView(page: String, remoteContent: RemoteContent, onLink:
 /**
  * The mail wrapped in a page that protects the reader. The APIs return the sender's HTML as is,
  * so the policy is what stops scripts, forms, and tracking images (which tell the sender when the
- * mail was opened) until [remoteContent] allows them. It's the one safety switch all three engines share.
+ * mail was opened) until [remoteContent] allows them. It's the one safety switch all engines share.
  */
 internal fun mailHtmlDocument(html: String, remoteContent: RemoteContent): String {
     val remote = when (remoteContent) {
