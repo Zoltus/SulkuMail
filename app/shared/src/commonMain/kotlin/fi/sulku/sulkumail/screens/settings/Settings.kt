@@ -123,7 +123,7 @@ private fun RemoteContentSection(viewModel: RemoteContentViewModel = koinViewMod
         }
     }
     SettingsSection(title = "Links", description = "Links that look suspicious, or are in spam, always ask first.") {
-        SwitchRow(FeatherIcons.Link, "Ask before opening links", rules.askAboutLinks) { on -> viewModel.update { it.copy(askAboutLinks = on) } }
+        SwitchRow(FeatherIcons.Link, "Ask before opening", rules.askAboutLinks) { on -> viewModel.update { it.copy(askAboutLinks = on) } }
     }
 }
 
