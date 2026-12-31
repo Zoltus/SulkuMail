@@ -4,7 +4,7 @@ SulkuMail is a free, local, cross-platform email client built with Kotlin Multip
 
 It runs entirely on your device. There is no SulkuMail server and no SulkuMail account: the app talks directly to Gmail and Microsoft, your mail is cached in an encrypted local database, and your sign-in tokens are stored encrypted on the device.
 
-The project is at an early stage. The current focus is reading mail from Gmail and Outlook accounts; managing and sending mail come after that.
+The project is at an early stage. It reads, sends and manages mail of Gmail and Outlook accounts.
 
 ## Technology Stack
 - Kotlin Multiplatform - Shared code for every platform
@@ -12,13 +12,13 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - Navigation 3 - Navigation between screens
 - Ktor - HTTP client for the Gmail API and Microsoft Graph
 - Koin (annotations + compiler plugin) - Dependency injection with compile-time checks
-- Room + bundled SQLite - Local mail cache
+- Room + SQLCipher - Encrypted local mail cache
 - KSafe - Encrypted storage for sign-in tokens
 - kotlinx.serialization & kotlinx-datetime
 - Google Credential Manager & Identity services - Native Android Google sign-in
 - AppAuth - Android browser sign-in for Google accounts not on the phone
 - MSAL - Native Android Microsoft sign-in
-- OAuth 2.0 with PKCE over a loopback redirect - Desktop sign-in for Google and Microsoft
+- OAuth 2.0 with PKCE in the browser - Desktop and iOS sign-in for Google and Microsoft
 
 ## Currently under work
 **Accounts**
@@ -26,15 +26,15 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Google sign-in on Android for any account (browser)
 - [x] Outlook sign-in on Android
 - [x] Google and Outlook sign-in on desktop
-- [ ] Sign-in on iOS
+- [ ] Sign-in on iOS (written, not tried on an iPhone yet)
 - [x] Account name, email and profile picture
 - [x] Multiple accounts
 - [x] Remove an account (also forgets its tokens)
 
 **Security & Storage**
-- [x] Encrypted refresh tokens on Android and desktop
+- [x] Encrypted refresh tokens
 - [x] Silent access token refresh
-- [x] Local mail cache
+- [x] Encrypted local mail cache (on iOS written, not tried yet)
 
 **Mail**
 - [x] Fetch Gmail mail
@@ -42,14 +42,18 @@ The project is at an early stage. The current focus is reading mail from Gmail a
 - [x] Per-account setting for how much history to fetch
 - [x] Download only changes after the first fetch
 - [x] Background fetching while the app is open, or in the tray on desktop
-- [x] New mail notifications on desktop and Android, as often as you choose
+- [x] New mail notifications on desktop and Android, as often as you choose. A click opens the mail
+- [x] Notifications on phones go away when the mail is read elsewhere
 - [x] Start with the computer, in the tray
 - [x] Background fetching while the app is closed on Android
-- [ ] Background fetching and notifications on iOS (written, but signing in comes first)
+- [ ] Background fetching and notifications on iOS (written, not tried on an iPhone yet)
 - [x] Read full mails (HTML)
 - [x] Download attachments
-- [x] Mark as read, star and delete
-- [ ] Send mail
+- [x] Mark as read, star and delete, also many mails at once on desktop
+- [x] Swipe to delete and pull to refresh on phones
+- [x] Send mail, with attachments
+- [ ] Reply and forward
+- [ ] Save drafts
 - [x] Search: downloaded mail right away, then the rest from Gmail and Outlook
 
 **AI** (your own server, nothing goes through SulkuMail)
@@ -76,6 +80,7 @@ The project is at an early stage. The current focus is reading mail from Gmail a
     sulkumail.google.desktopClientSecret=
     sulkumail.google.webClientId=
     sulkumail.google.androidClientId=
+    sulkumail.google.iosClientId=
     sulkumail.microsoft.clientId=
     sulkumail.microsoft.androidSignatureHash=
     ```
