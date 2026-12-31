@@ -61,7 +61,6 @@ import fi.sulku.sulkumail.components.remoteSites
 import fi.sulku.sulkumail.components.strictUrl
 import fi.sulku.sulkumail.components.withoutTracking
 import fi.sulku.sulkumail.data.model.Attachment
-import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.RemoteContent
 import fi.sulku.sulkumail.data.model.RemoteContentRules
@@ -142,7 +141,7 @@ fun MailScreen(
                         Icon(FeatherIcons.Mail, contentDescription = if (it.isRead) "Mark as unread" else "Mark as read")
                     }
                     StarButton(it.isStarred, viewModel::setStarred)
-                    if (it.folder != Folder.TRASH) {
+                    if (!it.isInTrash) {
                         IconButton(onClick = viewModel::delete, enabled = !deleting) {
                             Icon(FeatherIcons.Trash2, contentDescription = "Move to trash")
                         }
