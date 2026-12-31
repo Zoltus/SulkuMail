@@ -10,6 +10,7 @@ import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.OutgoingMail
 import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.User
+import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.syncWindowFor
 import fi.sulku.sulkumail.data.remote.MailApi
 import fi.sulku.sulkumail.data.remote.MailApiException
@@ -44,12 +45,15 @@ class MailSyncRepository(
     private val graph: GraphApi,
     @Provided private val accessTokens: AccessTokens,
 ) {
-    /** Sends one change at a time, so quick clicks reach the server in the order they were made. */
-    private val changes = Mutex()
+    /**
+     * One per account folder, so two screens showing the same folder (a combined one) don't download it at once.
+     * One per account for changes, so quick clicks reach the server in the order they were made.
+     */
+    private val locks = mutableMapOf<Any, Mutex>()
+    private val locksLock = Mutex()
 
-    /** One per account folder, so two screens showing the same folder (a combined one) don't download it at once. */
-    private val folderLocks = mutableMapOf<FolderSource, Mutex>()
-    private val folderLocksLock = Mutex()
+    /** [key] is a [FolderSource] or an account's ID. */
+    private suspend fun lockOf(key: Any) = locksLock.withLock { locks.getOrPut(key) { Mutex() } }
 
     /**
      * Brings [folder]'s cached mail up to date with the server, as far back as
@@ -62,10 +66,7 @@ class MailSyncRepository(
      * Returns the unread mail that arrived since the last sync; none after a first or full download.
      */
     suspend fun sync(user: User, folder: Folder, downloaded: MutableMap<String, MailChanges> = mutableMapOf()): List<Mail> =
-        folderLock(user, folder).withLock { syncNow(user, folder, downloaded) }
-
-    private suspend fun folderLock(user: User, folder: Folder) =
-        folderLocksLock.withLock { folderLocks.getOrPut(FolderSource(user.id, folder)) { Mutex() } }
+        lockOf(FolderSource(user.id, folder)).withLock { syncNow(user, folder, downloaded) }
 
     private suspend fun syncNow(user: User, folder: Folder, downloaded: MutableMap<String, MailChanges>) = remote(user) { api, accessToken ->
         val window = user.syncWindowFor(folder)
@@ -114,20 +115,48 @@ class MailSyncRepository(
     suspend fun downloadAttachment(user: User, id: MailId, attachment: Attachment): ByteArray =
         remote(user) { api, accessToken -> api.fetchAttachment(accessToken, id, attachment.id) }
 
-    suspend fun setRead(user: User, id: MailId, isRead: Boolean) =
-        change(user, isRead, saveLocally = { mails.setRead(user.id, id, it) }) { api, accessToken ->
-            api.setRead(accessToken, id, isRead)
-        }
+    // These change any number of the account's mails, with as few requests as possible. If some fail, the others are still changed.
 
-    suspend fun setStarred(user: User, id: MailId, isStarred: Boolean) =
-        change(user, isStarred, saveLocally = { mails.setStarred(user.id, id, it) }) { api, accessToken ->
-            api.setStarred(accessToken, id, isStarred)
+    suspend fun setRead(user: User, changed: List<Mail>, isRead: Boolean) =
+        change(user, changed.filter { it.isRead != isRead }, isRead, mails::setRead) { api, accessToken, ids -> api.setRead(accessToken, ids, isRead) }
+
+    suspend fun setStarred(user: User, changed: List<Mail>, isStarred: Boolean) =
+        change(user, changed.filter { it.isStarred != isStarred }, isStarred, mails::setStarred) { api, accessToken, ids ->
+            api.setStarred(accessToken, ids, isStarred)
         }
 
     /** Leaves the cache only once the server has moved it, so a failed delete loses nothing. */
-    suspend fun moveToTrash(user: User, id: MailId) = withContext(NonCancellable) {
-        remote(user) { api, accessToken -> api.moveToTrash(accessToken, id) }
-        mails.removeMail(user.id, id)
+    suspend fun moveToTrash(user: User, moved: List<Mail>) = withContext(NonCancellable) {
+        val failed = sendInGroups(user, moved) { api, accessToken, ids -> api.moveToTrash(accessToken, ids) }
+        mails.removeMails(user.id, moved.map { it.id } - failed.keys)
+        failed.throwFor(moved.size)
+    }
+
+    /** Sends a change of [changed] in groups, one at a time. Returns why it failed for each mail it failed for. */
+    private suspend fun sendInGroups(
+        user: User,
+        changed: List<Mail>,
+        send: suspend (api: MailApi, accessToken: String, ids: List<MailId>) -> Map<MailId, Exception>,
+    ): Map<MailId, Exception> = lockOf(user.id).withLock {
+        val groups = apiOf(user).groupsOf(changed)
+        val failed = mutableMapOf<MailId, Exception>()
+        for ((index, ids) in groups.withIndex()) {
+            try {
+                failed += remote(user) { api, accessToken -> send(api, accessToken, ids) }
+            } catch (e: Exception) {
+                // Offline or signed out, for example. The rest would only fail the same way.
+                groups.drop(index).flatten().associateWithTo(failed) { e }
+                break
+            }
+        }
+        failed
+    }
+
+    /** Throws if any of the [total] changed mails failed. */
+    private fun Map<MailId, Exception>.throwFor(total: Int) {
+        val error = values.firstOrNull() ?: return
+        throw if (size == total) error else MailApiException("Failed for $size of $total mails. ${error.message}", error)
+    }
 
     /** Whether the mail that's on its way now gets sent. Null when there's none. */
     @Volatile
@@ -156,23 +185,22 @@ class MailSyncRepository(
     }
 
     /**
-     * Shows the new [value] right away and takes it back if the server refuses it. Finishes even
+     * Shows the new [value] right away and takes it back for the mails that the server refuses. Finishes even
      * if the screen is closed meanwhile, so the cache and the server don't end up different.
      */
     private suspend fun change(
         user: User,
+        changed: List<Mail>,
         value: Boolean,
-        saveLocally: suspend (Boolean) -> Unit,
-        send: suspend (api: MailApi, accessToken: String) -> Unit,
+        saveLocally: suspend (UserId, Collection<MailId>, Boolean) -> Unit,
+        send: suspend (api: MailApi, accessToken: String, ids: List<MailId>) -> Map<MailId, Exception>,
     ) = withContext(NonCancellable) {
-        saveLocally(value)
-        try {
-            changes.withLock { remote(user, send) }
-            saveLocally(value) // again, in case a sync saved the server's older state meanwhile
-        } catch (e: Exception) {
-            saveLocally(!value)
-            throw e
-        }
+        val all = changed.map { it.id }
+        saveLocally(user.id, all, value)
+        val failed = sendInGroups(user, changed, send)
+        saveLocally(user.id, all - failed.keys, value) // again, in case a sync saved the server's older state meanwhile
+        saveLocally(user.id, failed.keys, !value)
+        failed.throwFor(all.size)
     }
 
     /** Runs [call] with the account's API and a fresh access token; HTTP errors become [MailApiException]. */

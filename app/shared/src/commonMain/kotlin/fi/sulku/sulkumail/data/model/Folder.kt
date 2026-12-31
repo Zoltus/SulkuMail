@@ -18,14 +18,21 @@ enum class Folder(val label: String) {
     FOUND("Found"),
 
     /** The same for a search in spam, so that the mail is still treated as spam. */
-    FOUND_SPAM("Found spam");
+    FOUND_SPAM("Found spam"),
+
+    /** The same for a search in the trash, as this mail can't be moved there again. */
+    FOUND_TRASH("Found trash");
 
     /** Where a search in this folder keeps the mail it finds on the server. */
-    val found get() = if (this == SPAM) FOUND_SPAM else FOUND
+    val found get() = when (this) {
+        SPAM -> FOUND_SPAM
+        TRASH -> FOUND_TRASH
+        else -> FOUND
+    }
 
     companion object {
         /** The folders that mail accounts have. */
-        val real = entries - setOf(FOUND, FOUND_SPAM)
+        val real = entries - setOf(FOUND, FOUND_SPAM, FOUND_TRASH)
     }
 }
 

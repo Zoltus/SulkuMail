@@ -58,12 +58,12 @@ interface MailRepository {
     /** Atomically inserts or updates a batch for an existing account, keeping bodies already downloaded. */
     suspend fun saveMails(userId: UserId, mails: List<Mail>)
 
-    suspend fun setRead(userId: UserId, id: MailId, isRead: Boolean)
+    suspend fun setRead(userId: UserId, ids: Collection<MailId>, isRead: Boolean)
 
-    suspend fun setStarred(userId: UserId, id: MailId, isStarred: Boolean)
+    suspend fun setStarred(userId: UserId, ids: Collection<MailId>, isStarred: Boolean)
 
-    /** Removes the mail from every folder. */
-    suspend fun removeMail(userId: UserId, id: MailId)
+    /** Removes the mails from every folder. */
+    suspend fun removeMails(userId: UserId, ids: Collection<MailId>)
 
     suspend fun removeMails(userId: UserId, folder: Folder, ids: Collection<MailId>)
 
@@ -112,13 +112,15 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
     override suspend fun saveSummary(userId: UserId, id: MailId, summary: String) =
         mailDao.setSummary(userId, id, summary)
 
-    override suspend fun setRead(userId: UserId, id: MailId, isRead: Boolean) =
-        mailDao.setRead(userId, id, isRead)
+    override suspend fun setRead(userId: UserId, ids: Collection<MailId>, isRead: Boolean) =
+        ids.chunked(MAX_IDS_PER_QUERY).forEach { mailDao.setRead(userId, it, isRead) }
 
-    override suspend fun setStarred(userId: UserId, id: MailId, isStarred: Boolean) =
-        mailDao.setStarred(userId, id, isStarred)
+    override suspend fun setStarred(userId: UserId, ids: Collection<MailId>, isStarred: Boolean) =
+        ids.chunked(MAX_IDS_PER_QUERY).forEach { mailDao.setStarred(userId, it, isStarred) }
 
-    override suspend fun removeMail(userId: UserId, id: MailId) = mailDao.delete(userId, id)
+    override suspend fun removeMails(userId: UserId, ids: Collection<MailId>) {
+        ids.chunked(MAX_IDS_PER_QUERY).forEach { mailDao.deleteAll(userId, it) }
+    }
 
     override suspend fun removeMails(userId: UserId, folder: Folder, ids: Collection<MailId>) {
         ids.chunked(MAX_IDS_PER_QUERY).forEach { mailDao.deleteAll(userId, folder, it) }

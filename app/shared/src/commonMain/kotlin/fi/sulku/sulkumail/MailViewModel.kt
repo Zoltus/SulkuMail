@@ -80,16 +80,16 @@ class MailViewModel(
         markOpened()
     }
 
-    fun setRead(isRead: Boolean) = change { mailSync.setRead(it, route.mailId, isRead) }
+    fun setRead(isRead: Boolean) = change { user, mail -> mailSync.setRead(user, mail, isRead) }
 
-    fun setStarred(isStarred: Boolean) = change { mailSync.setStarred(it, route.mailId, isStarred) }
+    fun setStarred(isStarred: Boolean) = change { user, mail -> mailSync.setStarred(user, mail, isStarred) }
 
     fun delete() {
         if (deleting.value) return
         deleting.value = true
-        change {
+        change { user, mail ->
             try {
-                mailSync.moveToTrash(it, route.mailId)
+                mailSync.moveToTrash(user, mail)
             } finally {
                 deleting.value = false
             }
@@ -117,11 +117,12 @@ class MailViewModel(
         }
     }
 
-    private fun change(action: suspend (User) -> Unit) {
+    private fun change(action: suspend (User, List<Mail>) -> Unit) {
+        val mail = mail.value ?: return
         viewModelScope.launch {
             val user = userRepo.getUser(route.userId) ?: return@launch
             changeError.value = null
-            changeError.value = errorMessageOf("Changing the mail failed") { action(user) }
+            changeError.value = errorMessageOf("Changing the mail failed") { action(user, listOf(mail)) }
         }
     }
 
@@ -129,8 +130,8 @@ class MailViewModel(
     private fun markOpened() {
         viewModelScope.launch {
             val user = userRepo.getUser(route.userId) ?: return@launch
-            if (mailRepo.getMail(route.userId, route.mailId)?.isRead != false) return@launch
-            errorMessageOf("") { mailSync.setRead(user, route.mailId, true) }
+            val mail = mailRepo.getMail(route.userId, route.mailId) ?: return@launch
+            errorMessageOf("") { mailSync.setRead(user, listOf(mail), true) }
         }
     }
 

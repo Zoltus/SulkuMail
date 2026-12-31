@@ -287,5 +287,5 @@ private val Folder.icon: ImageVector
         Folder.DRAFTS -> FeatherIcons.FileText
         Folder.SPAM -> FeatherIcons.AlertOctagon
         Folder.TRASH -> FeatherIcons.Trash2
-        Folder.FOUND, Folder.FOUND_SPAM -> FeatherIcons.Search
+        Folder.FOUND, Folder.FOUND_SPAM, Folder.FOUND_TRASH -> FeatherIcons.Search
     }

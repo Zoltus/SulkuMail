@@ -102,14 +102,14 @@ interface MailDao {
     @Query("UPDATE mails SET summary = :summary WHERE userId = :userId AND id = :id")
     suspend fun setSummary(userId: UserId, id: MailId, summary: String)
 
-    @Query("UPDATE mails SET isRead = :isRead WHERE userId = :userId AND id = :id")
-    suspend fun setRead(userId: UserId, id: MailId, isRead: Boolean)
+    @Query("UPDATE mails SET isRead = :isRead WHERE userId = :userId AND id IN (:ids)")
+    suspend fun setRead(userId: UserId, ids: List<MailId>, isRead: Boolean)
 
-    @Query("UPDATE mails SET isStarred = :isStarred WHERE userId = :userId AND id = :id")
-    suspend fun setStarred(userId: UserId, id: MailId, isStarred: Boolean)
+    @Query("UPDATE mails SET isStarred = :isStarred WHERE userId = :userId AND id IN (:ids)")
+    suspend fun setStarred(userId: UserId, ids: List<MailId>, isStarred: Boolean)
 
-    @Query("DELETE FROM mails WHERE userId = :userId AND id = :id")
-    suspend fun delete(userId: UserId, id: MailId)
+    @Query("DELETE FROM mails WHERE userId = :userId AND id IN (:ids)")
+    suspend fun deleteAll(userId: UserId, ids: List<MailId>)
 
     @Query("DELETE FROM mails WHERE userId = :userId AND folder = :folder AND id IN (:ids)")
     suspend fun deleteAll(userId: UserId, folder: Folder, ids: List<MailId>)

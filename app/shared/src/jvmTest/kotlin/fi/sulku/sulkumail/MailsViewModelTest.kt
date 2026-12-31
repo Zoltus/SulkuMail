@@ -18,6 +18,7 @@ import fi.sulku.sulkumail.data.repositories.RoomMailRepository
 import fi.sulku.sulkumail.data.repositories.RoomUserRepository
 import fi.sulku.sulkumail.navigation.Route
 import io.ktor.client.HttpClient
+import kotlin.test.assertFalse
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -48,6 +49,26 @@ class MailsViewModelTest {
         directory.deleteRecursively()
     }
 
+    private fun viewModel() = MailsViewModel(
+        Route.MailsRoute(alice.id, Folder.INBOX), mails, users,
+        CustomFolderRepository(KSafe(fileName = "mailsviewmodeltest", baseDir = directory)),
+        MailSyncRepository(mails, GmailApi(http), GraphApi(http), Offline),
+    )
+
+    @Test
+    fun aFailedMoveToTrashIsTold() = runBlocking {
+        withTimeout(20_000) {
+            users.createUser(alice)
+            mails.saveMails(alice.id, listOf(Mail(alice.id, MailId("m"), "", emptyList(), "", receivedAtEpochMillis = 0)))
+            val viewModel = viewModel()
+            val mail = viewModel.mails.first { it.mails.isNotEmpty() }.mails.single()
+
+            assertFalse(viewModel.moveToTrash(listOf(mail)).await())
+            assertEquals("Offline", viewModel.changeError.value)
+            assertEquals(listOf(mail), viewModel.mails.value.mails)
+        }
+    }
+
     @Test
     fun theFiltersFindMailFurtherDownTheList() = runBlocking {
         withTimeout(20_000) {
@@ -56,11 +77,7 @@ class MailsViewModelTest {
             mails.saveMails(alice.id, List(1000) {
                 Mail(alice.id, MailId("m$it"), "", emptyList(), "", receivedAtEpochMillis = it.toLong(), isRead = it % 4 != 0, isStarred = it % 10 == 0)
             })
-            val viewModel = MailsViewModel(
-                Route.MailsRoute(alice.id, Folder.INBOX), mails, users,
-                CustomFolderRepository(KSafe(fileName = "mailsviewmodeltest", baseDir = directory)),
-                MailSyncRepository(mails, GmailApi(http), GraphApi(http), Offline),
-            )
+            val viewModel = viewModel()
             assertEquals(200, viewModel.mails.first { it.mails.isNotEmpty() }.mails.size)
 
             viewModel.setFilter(MailFilter(unreadOnly = true))
@@ -70,14 +87,14 @@ class MailsViewModelTest {
             viewModel.loadMore()
             assertEquals(250, viewModel.mails.first { it.mails.size > 200 }.mails.size)
 
-            mails.setRead(alice.id, unread.first().id, true)
+            mails.setRead(alice.id, listOf(unread.first().id), true)
             assertEquals(249, viewModel.mails.first { it.mails.size < 250 }.mails.size)
 
             viewModel.setFilter(MailFilter(starredOnly = true))
             val starred = viewModel.mails.first { it.filter == MailFilter(starredOnly = true) }.mails
             assertEquals(100, starred.size)
             assertTrue(starred.all { it.isStarred })
-            mails.setStarred(alice.id, starred.first().id, false)
+            mails.setStarred(alice.id, listOf(starred.first().id), false)
             assertEquals(99, viewModel.mails.first { it.mails.size < 100 }.mails.size)
 
             val both = MailFilter(unreadOnly = true, starredOnly = true)

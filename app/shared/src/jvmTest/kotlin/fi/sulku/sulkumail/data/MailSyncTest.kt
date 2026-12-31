@@ -44,6 +44,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /** Syncing and changing mail, from the HTTP requests to the local cache. */
 class MailSyncTest {
@@ -220,7 +224,7 @@ class MailSyncTest {
         // Changes aren't repeated, and the message doesn't blame the account.
         server.respond = { busy }
         server.requests.clear()
-        val error = assertFailsWith<MailApiException> { sync.setRead(assertNotNull(users.getUser(gmailId)), MailId("a"), true) }
+        val error = assertFailsWith<MailApiException> { sync.setRead(assertNotNull(users.getUser(gmailId)), listOf(mails.getMail(gmailId, MailId("a"))!!), false) }
         assertEquals("Too many requests. Try again in a moment.", error.message)
         assertEquals(1, server.requests.size)
     }
@@ -505,10 +509,10 @@ class MailSyncTest {
     @Test
     fun gmailChangesLabelsAndTrashes() = runBlocking {
         val user = cacheMail(gmailId)
-        sync.setRead(user, id, true)
-        sync.setStarred(user, id, true)
+        sync.setRead(user, listOf(mails.getMail(user.id, id)!!), true)
+        sync.setStarred(user, listOf(mails.getMail(user.id, id)!!), true)
         assertEquals(listOf(true, true), mails.getMail(gmailId, id)?.let { listOf(it.isRead, it.isStarred) })
-        sync.moveToTrash(user, id)
+        sync.moveToTrash(user, listOf(mails.getMail(user.id, id)!!))
         assertNull(mails.getMail(gmailId, id))
 
         val message = "POST /gmail/v1/users/me/messages/m1"
@@ -526,9 +530,9 @@ class MailSyncTest {
     @Test
     fun graphPatchesOnlyWhatChangedAndMovesToDeletedItems() = runBlocking {
         val user = cacheMail(outlookId)
-        sync.setRead(user, id, true)
-        sync.setStarred(user, id, true)
-        sync.moveToTrash(user, id)
+        sync.setRead(user, listOf(mails.getMail(user.id, id)!!), true)
+        sync.setStarred(user, listOf(mails.getMail(user.id, id)!!), true)
+        sync.moveToTrash(user, listOf(mails.getMail(user.id, id)!!))
         assertNull(mails.getMail(outlookId, id))
 
         assertEquals(
@@ -545,11 +549,128 @@ class MailSyncTest {
     fun refusedChangesAreUndone() = runBlocking {
         val user = cacheMail(gmailId)
         server.respond = { 403 to "" }
-        assertFailsWith<MailApiException> { sync.setRead(user, id, true) }
-        assertFailsWith<MailApiException> { sync.setStarred(user, id, true) }
-        assertFailsWith<MailApiException> { sync.moveToTrash(user, id) }
+        assertFailsWith<MailApiException> { sync.setRead(user, listOf(mails.getMail(user.id, id)!!), true) }
+        assertFailsWith<MailApiException> { sync.setStarred(user, listOf(mails.getMail(user.id, id)!!), true) }
+        assertFailsWith<MailApiException> { sync.moveToTrash(user, listOf(mails.getMail(user.id, id)!!)) }
 
         val mail = assertNotNull(mails.getMail(gmailId, id))
         assertEquals(listOf(false, false), listOf(mail.isRead, mail.isStarred))
+    }
+
+    // Many mails at once
+
+    private suspend fun cacheMails(userId: UserId, count: Int, folder: Folder = Folder.INBOX): List<Mail> {
+        mails.saveMails(userId, List(count) { Mail(userId, MailId("m$it"), "", emptyList(), "", receivedAtEpochMillis = 0, folder = folder) })
+        return mails.observeMails(userId, folder).first()
+    }
+
+    /** Answers each request in a batch with the status from [status], and backwards, as Graph doesn't keep the order. */
+    private fun graphBatch(headers: String = "{}", status: (url: String) -> Int): (FakeRequest) -> Pair<Int, String> = { request ->
+        val answers = Json.parseToJsonElement(request.body).jsonObject.getValue("requests").jsonArray.map { it.jsonObject }.map {
+            val url = it.getValue("url").jsonPrimitive.content
+            """{"id":${it.getValue("id")},"status":${status(url)},"headers":$headers,"body":{}}"""
+        }
+        200 to """{"responses":[${answers.reversed().joinToString()}]}"""
+    }
+
+    @Test
+    fun gmailTrashesManyMailsWithOneRequest() = runBlocking {
+        val user = assertNotNull(users.getUser(gmailId))
+        sync.moveToTrash(user, cacheMails(gmailId, 3))
+        assertTrue(cached(gmailId).isEmpty())
+        val request = server.requests.single()
+        assertEquals("/gmail/v1/users/me/messages/batchModify", request.path)
+        assertEquals("""{"ids":["m0","m1","m2"],"addLabelIds":["TRASH"]}""", request.body)
+
+        server.requests.clear()
+        sync.moveToTrash(user, cacheMails(gmailId, 1001))
+        assertEquals(listOf("batchModify", "trash"), server.requests.map { it.path.substringAfterLast("/") })
+
+        // Drafts can't be labelled.
+        server.requests.clear()
+        sync.moveToTrash(user, cacheMails(gmailId, 2, Folder.DRAFTS))
+        assertEquals(listOf("m0/trash", "m1/trash"), server.requests.map { it.path.substringAfter("messages/") })
+    }
+
+    @Test
+    fun oneBadMailDoesntStopTheOthersInGmail() = runBlocking {
+        val user = assertNotNull(users.getUser(gmailId))
+        val chosen = cacheMails(gmailId, 3)
+        server.respond = { (if ("batchModify" in it.path || "/m1/" in it.path) 404 else 200) to "{}" }
+        val error = assertFailsWith<MailApiException> { sync.moveToTrash(user, chosen) }
+        assertEquals("Failed for 1 of 3 mails. This mail is no longer on the server.", error.message)
+        assertEquals(setOf("m1"), cached(gmailId).keys)
+    }
+
+    @Test
+    fun graphTrashesManyMailsInBatchesOfTwenty() = runBlocking {
+        val user = assertNotNull(users.getUser(outlookId))
+        val chosen = cacheMails(outlookId, 45)
+        server.respond = graphBatch { if (it.endsWith("/m7/move")) 404 else 201 }
+        val error = assertFailsWith<MailApiException> { sync.moveToTrash(user, chosen) }
+        assertEquals("Failed for 1 of 45 mails. This mail is no longer on the server.", error.message)
+        assertEquals(setOf("m7"), cached(outlookId).keys)
+
+        assertEquals(List(3) { "/v1.0/\$batch" }, server.requests.map { it.path })
+        assertEquals(listOf(20, 20, 5), server.requests.map { "destinationId".toRegex().findAll(it.body).count() })
+        assertTrue(
+            """{"id":"0","method":"POST","url":"/me/messages/m0/move","headers":{"Content-Type":"application/json",""" +
+                """"Prefer":"IdType=\"ImmutableId\""},"body":{"destinationId":"deleteditems"}}""" in server.requests.first().body,
+        )
+    }
+
+    @Test
+    fun graphSendsAgainOnlyWhatItWasTooBusyFor() = runBlocking {
+        val user = assertNotNull(users.getUser(outlookId))
+        val chosen = cacheMails(outlookId, 3)
+        server.respond = graphBatch("""{"Retry-After":"1"}""") { if ("/m1/" in it && server.requests.size == 1) 429 else 201 }
+        sync.moveToTrash(user, chosen)
+        assertTrue(cached(outlookId).isEmpty())
+        assertEquals(2, server.requests.size)
+        assertFalse("/m0/" in server.requests.last().body)
+    }
+
+    @Test
+    fun whatWasMovedBeforeTheConnectionFailedStaysMoved() = runBlocking {
+        val user = assertNotNull(users.getUser(outlookId))
+        val chosen = cacheMails(outlookId, 60)
+        val answer = graphBatch { 201 }
+        server.respond = { if (server.requests.size == 1) answer(it) else 500 to "" }
+        val error = assertFailsWith<MailApiException> { sync.moveToTrash(user, chosen) }
+        assertEquals("Failed for 40 of 60 mails. The mail service is having problems (500). Try again later.", error.message)
+        assertEquals(40, cached(outlookId).size)
+        assertEquals(2, server.requests.size)
+    }
+
+    @Test
+    fun onlyTheRefusedMailsAreTakenBack() = runBlocking {
+        val user = assertNotNull(users.getUser(outlookId))
+        cacheMails(outlookId, 4)
+        mails.setStarred(outlookId, listOf(MailId("m3")), true) // Already is, so it's neither sent nor taken back.
+        server.respond = graphBatch { if (it.endsWith("/m1")) 403 else 200 }
+        val error = assertFailsWith<MailApiException> { sync.setStarred(user, cached(outlookId).values.toList(), true) }
+        assertEquals("Failed for 1 of 3 mails. Mail access was not granted. Add the account again and allow access to your mail.", error.message)
+        assertEquals(setOf("m0", "m2", "m3"), cached(outlookId).filterValues { it.isStarred }.keys)
+        assertTrue(""""method":"PATCH","url":"/me/messages/m0",""" in server.requests.single().body)
+        assertTrue(""""body":{"flag":{"flagStatus":"flagged"}}""" in server.requests.single().body)
+    }
+
+    @Test
+    fun gmailMarksManyMailsWithOneRequest() = runBlocking {
+        val user = assertNotNull(users.getUser(gmailId))
+        val chosen = cacheMails(gmailId, 2)
+        sync.setRead(user, chosen, true)
+        assertEquals("""{"ids":["m0","m1"],"removeLabelIds":["UNREAD"]}""", server.requests.single().body)
+        assertTrue(cached(gmailId).values.all { it.isRead })
+
+        server.requests.clear()
+        server.respond = { (if ("batchModify" in it.path || "/m1/" in it.path) 400 else 200) to "{}" }
+        assertFailsWith<MailApiException> { sync.setStarred(user, chosen, true) }
+        assertEquals(setOf("m0"), cached(gmailId).filterValues { it.isStarred }.keys)
+        assertEquals(listOf("batchModify", "modify", "modify"), server.requests.map { it.path.substringAfterLast("/") })
+
+        server.respond = { 500 to "" }
+        assertFailsWith<MailApiException> { sync.setRead(user, cached(gmailId).values.toList(), false) }
+        assertTrue(cached(gmailId).values.all { it.isRead })
     }
 }

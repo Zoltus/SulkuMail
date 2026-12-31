@@ -105,14 +105,14 @@ class RoomRepositoriesTest {
         mails.saveMails(alice.id, listOf(message(alice.id)))
         mails.saveMails(bob.id, listOf(message(bob.id)))
 
-        mails.setRead(alice.id, MailId("message-1"), true)
-        mails.setStarred(alice.id, MailId("message-1"), true)
+        mails.setRead(alice.id, listOf(MailId("message-1")), true)
+        mails.setStarred(alice.id, listOf(MailId("message-1")), true)
         assertTrue(mails.getMail(alice.id, MailId("message-1"))!!.isRead)
         assertTrue(mails.getMail(alice.id, MailId("message-1"))!!.isStarred)
         assertFalse(mails.getMail(bob.id, MailId("message-1"))!!.isRead)
         assertFalse(mails.getMail(bob.id, MailId("message-1"))!!.isStarred)
 
-        mails.removeMail(alice.id, MailId("message-1"))
+        mails.removeMails(alice.id, listOf(MailId("message-1")))
         assertNull(mails.getMail(alice.id, MailId("message-1")))
         assertEquals(message(bob.id), mails.getMail(bob.id, MailId("message-1")))
         assertEquals(1, mails.observeMails(bob.id).first().size)
@@ -177,7 +177,7 @@ class RoomRepositoriesTest {
                 mails.observeMails(alice.id).first { it.any(Mail::isRead) }
             }
             mails.saveMails(alice.id, listOf(message(alice.id)))
-            mails.setRead(alice.id, MailId("message-1"), true)
+            mails.setRead(alice.id, listOf(MailId("message-1")), true)
             assertTrue(messages.await().single().isRead)
         }
     }
@@ -208,7 +208,7 @@ class RoomRepositoriesTest {
         suspend fun count(vararg sources: FolderSource) = mails.observeUnreadCounts().first().countIn(sources.toList())
         assertEquals(listOf(2, 1, 2, 3), listOf(count(inbox), count(sent), count(inbox, sent), count(inbox, FolderSource(bob.id, Folder.INBOX))))
 
-        mails.setRead(alice.id, MailId("to myself"), true)
+        mails.setRead(alice.id, listOf(MailId("to myself")), true)
         assertEquals(listOf(1, 0), listOf(count(inbox), count(sent)))
     }
 

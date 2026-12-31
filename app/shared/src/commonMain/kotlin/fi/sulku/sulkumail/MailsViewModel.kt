@@ -14,6 +14,7 @@ import fi.sulku.sulkumail.data.repositories.MailRepository
 import fi.sulku.sulkumail.data.repositories.MailSyncRepository
 import fi.sulku.sulkumail.data.repositories.UserRepository
 import fi.sulku.sulkumail.navigation.Route
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -103,7 +104,7 @@ class MailsViewModel(
     val syncState: StateFlow<SyncState>
         field = MutableStateFlow<SyncState>(SyncState.Idle)
 
-    /** The error of the last failed star click; cleared by the next one. */
+    /** Why the last change to some mail failed; cleared by the next one. */
     val changeError: StateFlow<String?>
         field = MutableStateFlow<String?>(null)
 
@@ -134,12 +135,30 @@ class MailsViewModel(
         if (sync?.isActive != true) startSync()
     }
 
-    fun setStarred(mail: Mail, isStarred: Boolean) {
-        val user = shown.value.find { it.user.id == mail.userId }?.user ?: return
-        viewModelScope.launch {
-            changeError.value = null
-            changeError.value = errorMessageOf("Starring the mail failed") { mailSync.setStarred(user, mail.id, isStarred) }
-        }
+    fun setStarred(mails: List<Mail>, isStarred: Boolean) {
+        change(mails, "Starring mail failed") { user, mails -> mailSync.setStarred(user, mails, isStarred) }
+    }
+
+    fun setRead(mails: List<Mail>, isRead: Boolean) {
+        change(mails, "Marking mail failed") { user, mails -> mailSync.setRead(user, mails, isRead) }
+    }
+
+    /** Tells whether it worked for all of them. */
+    fun moveToTrash(mails: List<Mail>): Deferred<Boolean> = change(mails, "Moving mail to trash failed", mailSync::moveToTrash)
+
+    /** Runs [action] for each account's part of [mails], at once. */
+    private fun change(mails: List<Mail>, fallback: String, action: suspend (User, List<Mail>) -> Unit): Deferred<Boolean> = viewModelScope.async {
+        changeError.value = null
+        val byAccount = mails.groupBy { it.userId }
+        val errors = byAccount.map { (userId, mails) ->
+            async {
+                val user = shown.value.find { it.user.id == userId }?.user ?: return@async "The account was removed"
+                errorMessageOf(fallback) { action(user, mails) }?.let { if (byAccount.size == 1) it else "${user.email}: $it" }
+            }
+        }.awaitAll().filterNotNull()
+        // Only errors: this may end after a later change has failed.
+        if (errors.isNotEmpty()) changeError.value = errors.joinToString("\n")
+        errors.isEmpty()
     }
 
     /** Fetches every folder at once. A running fetch is restarted, so a changed setting takes effect right away. */

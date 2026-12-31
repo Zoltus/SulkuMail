@@ -26,6 +26,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -46,7 +50,10 @@ import fi.sulku.sulkumail.data.model.MailFilter
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.displayNameOf
 import fi.sulku.sulkumail.data.model.label
+import fi.sulku.sulkumail.isDesktop
 import fi.sulku.sulkumail.navigation.Route
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -80,7 +87,9 @@ fun MailsScreen(
         is Route.CustomFolderRoute -> customFolder?.name.orEmpty() to describe(shown)
     }
 
-    MailSearch(search, title, accountOf, changeError, onOpen, viewModel::setStarred, modifier) {
+    val actions = remember(viewModel, onOpen) { MailActions(onOpen, viewModel::setStarred, viewModel::setRead, viewModel::moveToTrash) }
+
+    MailSearch(search, title, accountOf, changeError, actions, modifier) {
         Row(
             modifier = Modifier.padding(start = 25.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -128,16 +137,26 @@ fun MailsScreen(
                 else -> "No mail here yet."
             },
             shownFor = shownMails.filter,
-            onOpen = onOpen,
-            onStar = viewModel::setStarred,
+            actions = actions,
             onEnd = viewModel::loadMore,
+            onRefresh = if (shown.isEmpty()) null else viewModel::refresh,
         )
     }
 }
 
+/** What can be done to the mails in a list. [trash] tells whether it worked for all of them. */
+internal class MailActions(
+    val open: (Mail) -> Unit,
+    val star: (List<Mail>, Boolean) -> Unit,
+    val read: (List<Mail>, Boolean) -> Unit,
+    val trash: (List<Mail>) -> Deferred<Boolean>,
+)
+
 /**
  * The [mails], under a progress line and [errors]; [emptyText] when there are none. Starts from the top when [shownFor]
- * changes. Calls [onEnd] when the end is on screen, and again when loading starts or ends there.
+ * changes. Calls [onEnd] when the end is on screen, and again when loading starts or ends there. Mail leaves the list
+ * at once when it's moved to trash, and comes back if that fails. Phones call [onRefresh] when it's pulled down.
+ * On desktop, a click selects and a double click opens. The Delete key and a right click change the selected mail.
  */
 @Composable
 internal fun MailList(
@@ -147,38 +166,74 @@ internal fun MailList(
     errors: List<String>,
     emptyText: String,
     shownFor: Any,
-    onOpen: (Mail) -> Unit,
-    onStar: (Mail, Boolean) -> Unit,
+    actions: MailActions,
     onEnd: () -> Unit,
+    onRefresh: (() -> Unit)? = null,
 ) {
+    // By pulling, which shows its own progress.
+    var pulled by remember { mutableStateOf(false) }
+    LaunchedEffect(isLoading) { if (!isLoading) pulled = false }
     // Same height either way, so the list doesn't jump when loading starts or ends.
-    if (isLoading) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
+    if (isLoading && !pulled) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
     errors.forEach {
         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 25.dp, vertical = 8.dp))
     }
-    if (mails.isEmpty()) Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(25.dp))
-    key(shownFor) {
-        val listState = rememberLazyListState()
-        // The list keeps its place when mail comes in above it. At the top, that would hide the new mail.
-        SideEffect {
-            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
-        }
-        LazyColumn(Modifier.fillMaxSize(), listState) {
-            // Mail IDs are only unique within an account.
-            items(mails, key = { "${it.userId.value}/${it.id.value}" }) { mail ->
-                MailRow(mail, accountOf[mail.userId], onClick = { onOpen(mail) }, onStar = { onStar(mail, it) })
-                HorizontalDivider()
+    // Being moved to trash. Hidden, as the list keeps them until the server has moved them.
+    var leaving by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(mails) { if (leaving.isNotEmpty()) leaving = leaving intersect mails.map { it.listKey }.toSet() }
+    val listed = remember(mails, leaving) { if (leaving.isEmpty()) mails else mails.filter { it.listKey !in leaving } }
+    val scope = rememberCoroutineScope()
+    fun moveToTrash(chosen: List<Mail>) {
+        val moved = chosen.filter { !it.isInTrash && it.listKey !in leaving }
+        if (moved.isEmpty()) return
+        val keys = moved.map { it.listKey }.toSet()
+        leaving += keys
+        scope.launch { if (!actions.trash(moved).await()) leaving -= keys }
+    }
+    PullToRefresh(isRefreshing = isLoading && pulled, onRefresh = onRefresh?.let { { pulled = true; it() } }) {
+        key(shownFor) {
+            val listState = rememberLazyListState()
+            val selection = remember { MailSelection() }
+            LaunchedEffect(listed) { selection.update(listed) }
+            // The list keeps its place when mail comes in above it. At the top, that would hide the new mail.
+            SideEffect {
+                if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
             }
-            // Comes on screen at the end of the list. Not in an empty one: the list would stay at it, so at the end, once mail comes.
-            if (mails.isNotEmpty()) item(key = "more") { LaunchedEffect(mails.size, isLoading) { onEnd() } }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize()
+                    .then(if (isDesktop) Modifier.selectionKeys(selection, listState, actions.open, ::moveToTrash) else Modifier),
+            ) {
+                // In the list, so that it can be pulled.
+                if (listed.isEmpty()) item(key = "empty") {
+                    Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(25.dp))
+                }
+                items(listed, key = { it.listKey }) { mail ->
+                    val row = @Composable { clicks: Modifier ->
+                        MailRow(mail, accountOf[mail.userId], onStar = { actions.star(listOf(mail), it) }, clicks)
+                    }
+                    val opens = Modifier.clickable { actions.open(mail) }
+                    when {
+                        isDesktop -> SelectableRow(mail, selection, actions, ::moveToTrash, row)
+                        mail.isInTrash -> row(opens)
+                        else -> SwipeToTrash(onTrash = { moveToTrash(listOf(mail)) }) { row(opens) }
+                    }
+                    HorizontalDivider()
+                }
+                // Comes on screen at the end of the list. Not in an empty one: the list would stay at it, so at the end, once mail comes.
+                if (listed.isNotEmpty()) item(key = "more") { LaunchedEffect(mails.size, isLoading) { onEnd() } }
+            }
         }
     }
 }
 
+/** Mail IDs are only unique within an account. */
+internal val Mail.listKey get() = "${userId.value}/${id.value}"
+
 @Composable
-private fun MailRow(mail: Mail, account: String?, onClick: () -> Unit, onStar: (Boolean) -> Unit) {
+private fun MailRow(mail: Mail, account: String?, onStar: (Boolean) -> Unit, modifier: Modifier) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 25.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
+        modifier = modifier.fillMaxWidth().padding(start = 25.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MailSummaryLines(mail, account, Modifier.weight(1f))

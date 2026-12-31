@@ -1,5 +1,6 @@
 package fi.sulku.sulkumail.data.remote.gmail
 
+import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.remote.MailHeader
 import kotlinx.serialization.Serializable
 
@@ -60,9 +61,10 @@ internal class GmailPart(
 @Serializable
 internal class GmailBody(val data: String? = null, val attachmentId: String? = null, val size: Long = 0)
 
-/** Gmail keeps read and starred as labels. */
+/** Gmail keeps read and starred as labels. [ids] is for changing many mails at once. */
 @Serializable
 internal class GmailLabelChange(
+    val ids: List<MailId> = emptyList(),
     val addLabelIds: List<String> = emptyList(),
     val removeLabelIds: List<String> = emptyList(),
 )

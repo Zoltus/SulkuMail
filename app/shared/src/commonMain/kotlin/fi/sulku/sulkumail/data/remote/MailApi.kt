@@ -23,7 +23,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -79,9 +78,17 @@ interface MailApi {
     /** The file itself, for an attachment listed by [fetchContent]. */
     suspend fun fetchAttachment(accessToken: String, id: MailId, attachmentId: String): ByteArray
 
-    suspend fun setRead(accessToken: String, id: MailId, isRead: Boolean)
+    /** Splits one account's [mails] into groups that can be changed together. */
+    fun groupsOf(mails: List<Mail>): List<List<MailId>>
 
-    suspend fun setStarred(accessToken: String, id: MailId, isStarred: Boolean)
+    /**
+     * Changes one mail, or a group from [groupsOf]. Returns why it failed for each mail that was refused. Throws if the
+     * request itself fails.
+     */
+    suspend fun setRead(accessToken: String, ids: List<MailId>, isRead: Boolean): Map<MailId, MailApiException>
+
+    /** Like [setRead]. */
+    suspend fun setStarred(accessToken: String, ids: List<MailId>, isStarred: Boolean): Map<MailId, MailApiException>
 
     /** Like [setRead]. Moves the mails to the provider's trash; they aren't deleted permanently. */
     suspend fun moveToTrash(accessToken: String, ids: List<MailId>): Map<MailId, MailApiException>
@@ -136,15 +143,19 @@ internal suspend fun retryWhenBusy(request: suspend () -> HttpResponse): HttpRes
             return request()
         } catch (e: ResponseException) {
             if (!e.isRateLimit() && e.response.status != HttpStatusCode.ServiceUnavailable) throw e
-            val asked = e.response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()?.seconds ?: Duration.ZERO
-            // The random part keeps requests that failed together from all coming back at once.
-            delay(maxOf(asked, (1 shl retry).seconds).coerceAtMost(30.seconds) + Random.nextInt(500).milliseconds)
+            pauseBeforeRetry(retry, e.response.headers[HttpHeaders.RetryAfter]?.toLongOrNull())
         }
     }
     return request()
 }
 
-private const val MAX_RETRIES = 3
+/** Waits longer for each [retry], and at least the seconds that the server [asked] for. */
+internal suspend fun pauseBeforeRetry(retry: Int, asked: Long?) {
+    // The random part keeps requests that failed together from all coming back at once.
+    delay(maxOf(asked ?: 0, 1L shl retry).seconds.coerceAtMost(30.seconds) + Random.nextInt(500).milliseconds)
+}
+
+internal const val MAX_RETRIES = 3
 
 /** Gmail answers either 429 or a 403 whose reason is `rateLimitExceeded` or `userRateLimitExceeded`. */
 internal suspend fun ResponseException.isRateLimit(): Boolean = when (response.status) {

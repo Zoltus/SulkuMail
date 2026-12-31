@@ -220,6 +220,15 @@ class SearchTest {
         assertTrue(found.mayBeFake)
     }
 
+    /** Otherwise it could be moved there again, which would only lose it from the list. */
+    @Test
+    fun mailFoundInTheTrashIsKnownToBeThere() = runBlocking {
+        server.respond = gmail("old")
+        val page = sync.search(alice, Folder.TRASH, listOf("big"), null)
+        val trash = FolderSource(alice.id, Folder.TRASH)
+        assertTrue(mails.search(listOf(trash), listOf("big"), mapOf(trash to page.ids), 100).first().single().isInTrash)
+    }
+
     /** Mail sent to yourself is in the inbox and sent mail. */
     @Test
     fun mailInTwoFoldersDoesntEndTheListEarly() = runBlocking {

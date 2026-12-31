@@ -33,22 +33,20 @@ import compose.icons.feathericons.Search
 import compose.icons.feathericons.X
 import fi.sulku.sulkumail.FoundMails
 import fi.sulku.sulkumail.SearchViewModel
-import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.searchTermsOf
 
 /**
  * A search field on top of the mail list called [title]. What it finds in the list's folders shows in place of [list],
- * until the text is cleared. Rows name their account from [accountOf]; [changeError] is from the last [onStar].
+ * until the text is cleared. Rows name their account from [accountOf]; [changeError] is from the last of the [actions].
  */
 @Composable
-fun MailSearch(
+internal fun MailSearch(
     viewModel: SearchViewModel,
     title: String,
     accountOf: Map<UserId, String>,
     changeError: String?,
-    onOpen: (Mail) -> Unit,
-    onStar: (Mail, Boolean) -> Unit,
+    actions: MailActions,
     modifier: Modifier = Modifier,
     list: @Composable () -> Unit,
 ) {
@@ -85,7 +83,7 @@ fun MailSearch(
         )
         // Keeps the list's place while searching.
         if (text.isBlank()) savedList.SaveableStateProvider("list") { list() }
-        else SearchResults(viewModel, text, found, accountOf, changeError, onOpen, onStar)
+        else SearchResults(viewModel, text, found, accountOf, changeError, actions)
     }
 }
 
@@ -96,8 +94,7 @@ private fun SearchResults(
     found: FoundMails,
     accountOf: Map<UserId, String>,
     changeError: String?,
-    onOpen: (Mail) -> Unit,
-    onStar: (Mail, Boolean) -> Unit,
+    actions: MailActions,
 ) {
     val server by viewModel.server.collectAsStateWithLifecycle()
     Spacer(Modifier.height(8.dp))
@@ -112,8 +109,7 @@ private fun SearchResults(
             else -> "No mail found here."
         },
         shownFor = found.terms,
-        onOpen = onOpen,
-        onStar = onStar,
+        actions = actions,
         onEnd = viewModel::loadMore,
     )
 }

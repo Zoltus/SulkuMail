@@ -3,6 +3,7 @@ package fi.sulku.sulkumail.data.remote.graph
 import fi.sulku.sulkumail.data.remote.MailHeader
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 // JSON shapes of the Microsoft Graph mail responses, only the fields the app reads.
 
@@ -121,3 +122,27 @@ internal class GraphUploadItem(val attachmentType: String, val name: String, val
 
 @Serializable
 internal class GraphUploadSession(val uploadUrl: String)
+
+/** Requests sent as one. */
+@Serializable
+internal class GraphBatch(val requests: List<GraphBatchRequest>)
+
+@Serializable
+internal class GraphBatchRequest(
+    val id: String,
+    val method: String,
+    val url: String,
+    val headers: Map<String, String>,
+    val body: JsonElement,
+)
+
+@Serializable
+internal class GraphBatchAnswer(val responses: List<GraphBatchResponse> = emptyList())
+
+/** The answer to the request with the same [id]. */
+@Serializable
+internal class GraphBatchResponse(val id: String, val status: Int, val headers: Map<String, String> = emptyMap()) {
+    /** How many seconds to wait before trying again. */
+    val retryAfter: Long
+        get() = headers.entries.find { it.key.equals("Retry-After", ignoreCase = true) }?.value?.toLongOrNull() ?: 0
+}

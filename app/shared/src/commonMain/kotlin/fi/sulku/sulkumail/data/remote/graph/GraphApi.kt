@@ -11,7 +11,9 @@ import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.quoteTerm
 import fi.sulku.sulkumail.data.remote.FolderContents
 import fi.sulku.sulkumail.data.remote.InlineImage
+import fi.sulku.sulkumail.data.remote.MAX_RETRIES
 import fi.sulku.sulkumail.data.remote.MailApi
+import fi.sulku.sulkumail.data.remote.MailApiException
 import fi.sulku.sulkumail.data.remote.MailChanges
 import fi.sulku.sulkumail.data.remote.SearchPage
 import fi.sulku.sulkumail.data.remote.allowSlowDownload
@@ -22,8 +24,10 @@ import fi.sulku.sulkumail.data.remote.htmlToText
 import fi.sulku.sulkumail.data.remote.inlineImageIds
 import fi.sulku.sulkumail.data.remote.mapNotNullParallel
 import fi.sulku.sulkumail.data.remote.nullOn
+import fi.sulku.sulkumail.data.remote.pauseBeforeRetry
 import fi.sulku.sulkumail.data.remote.receivedSince
 import fi.sulku.sulkumail.data.remote.retryWhenBusy
+import fi.sulku.sulkumail.data.remote.statusText
 import fi.sulku.sulkumail.data.remote.valuesOf
 import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
@@ -33,13 +37,18 @@ import io.ktor.client.request.accept
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
-import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.URLBuilder
+import io.ktor.http.content.TextContent
 import io.ktor.http.contentType
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import org.koin.core.annotation.Single
 import kotlin.io.encoding.Base64
 import kotlin.time.Instant
@@ -202,27 +211,74 @@ class GraphApi(private val http: HttpClient) : MailApi {
             allowSlowDownload()
         }
 
-    override suspend fun setRead(accessToken: String, id: MailId, isRead: Boolean) =
-        update(accessToken, id, GraphMessageUpdate(isRead = isRead))
+    override suspend fun setRead(accessToken: String, ids: List<MailId>, isRead: Boolean) =
+        update(accessToken, ids, GraphMessageUpdate(isRead = isRead))
 
-    override suspend fun setStarred(accessToken: String, id: MailId, isStarred: Boolean) =
-        update(accessToken, id, GraphMessageUpdate(flag = GraphFlag(if (isStarred) FLAGGED else "notFlagged")))
+    override suspend fun setStarred(accessToken: String, ids: List<MailId>, isStarred: Boolean) =
+        update(accessToken, ids, GraphMessageUpdate(flag = GraphFlag(if (isStarred) FLAGGED else "notFlagged")))
 
-    override suspend fun moveToTrash(accessToken: String, id: MailId) {
-        http.post("$BASE/messages/${id.value}/move") {
+    override fun groupsOf(mails: List<Mail>): List<List<MailId>> = mails.map { it.id }.chunked(BATCH)
+
+    override suspend fun moveToTrash(accessToken: String, ids: List<MailId>) =
+        change(accessToken, ids, HttpMethod.Post, "/move", Json.encodeToJsonElement(GraphMove(destinationId = Folder.TRASH.graphName)))
+
+    /** Sends the same request for each mail, together if there are many. */
+    private suspend fun change(
+        accessToken: String,
+        ids: List<MailId>,
+        method: HttpMethod,
+        action: String,
+        body: JsonElement,
+    ): Map<MailId, MailApiException> {
+        if (ids.size > 1) return changeTogether(accessToken, ids, method, action, body)
+        http.request("$BASE/messages/${ids.single().value}$action") {
+            this.method = method
             authorize(accessToken)
-            contentType(ContentType.Application.Json)
-            setBody(GraphMove(destinationId = Folder.TRASH.graphName))
+            // As text: the GraalVM build doesn't have the serializer that Ktor would look up for a JsonElement.
+            setBody(TextContent(body.toString(), ContentType.Application.Json))
         }
+        return emptyMap()
     }
 
-    private suspend fun update(accessToken: String, id: MailId, update: GraphMessageUpdate) {
-        http.patch("$BASE/messages/${id.value}") {
-            authorize(accessToken)
-            contentType(ContentType.Application.Json)
-            setBody(update)
+    /**
+     * Each mail gets its own answer inside the one that comes. Graph itself does at most four at a time, which is what
+     * a mailbox allows, so only one of these is sent at once. The mails it was too busy for are sent again after a pause.
+     */
+    private suspend fun changeTogether(
+        accessToken: String,
+        ids: List<MailId>,
+        method: HttpMethod,
+        action: String,
+        body: JsonElement,
+    ): Map<MailId, MailApiException> {
+        val refused = mutableMapOf<MailId, MailApiException>()
+        var left = ids
+        for (retry in 0..MAX_RETRIES) {
+            val requests = left.mapIndexed { index, id ->
+                val headers = mapOf("Content-Type" to "application/json", "Prefer" to IMMUTABLE_IDS)
+                GraphBatchRequest("$index", method.value, "/me/messages/${id.value}$action", headers, body)
+            }
+            val answer: GraphBatchAnswer = retryWhenBusy {
+                http.post(BATCH_URL) {
+                    bearerAuth(accessToken)
+                    contentType(ContentType.Application.Json)
+                    setBody(GraphBatch(requests))
+                }
+            }.body()
+            val answers = answer.responses.associateBy { it.id } // They come in any order.
+            val failed = left.mapIndexed { index, id -> id to (answers["$index"] ?: GraphBatchResponse("$index", status = 500)) }
+                .filter { (_, answer) -> answer.status !in 200..299 }
+            val busy = failed.filter { (_, answer) -> retry < MAX_RETRIES && (answer.status == 429 || answer.status == 503) }
+            (failed - busy.toSet()).associateTo(refused) { (id, answer) -> id to MailApiException(statusText(answer.status)) }
+            if (busy.isEmpty()) break
+            pauseBeforeRetry(retry, asked = busy.maxOf { (_, answer) -> answer.retryAfter })
+            left = busy.map { (id, _) -> id }
         }
+        return refused
     }
+
+    private suspend fun update(accessToken: String, ids: List<MailId>, update: GraphMessageUpdate) =
+        change(accessToken, ids, HttpMethod.Patch, action = "", Json.encodeToJsonElement(update))
 
     private fun HttpRequestBuilder.authorize(accessToken: String) {
         bearerAuth(accessToken)
@@ -259,6 +315,10 @@ class GraphApi(private val http: HttpClient) : MailApi {
 
     private companion object {
         const val BASE = "https://graph.microsoft.com/v1.0/me"
+        const val BATCH_URL = "https://graph.microsoft.com/v1.0/\$batch"
+
+        /** The most requests in one batch. */
+        const val BATCH = 20
         const val PAGE_SIZE = 100
         const val SEARCH_PAGE = 50
         const val FILTER_LIMIT = 5000
@@ -281,5 +341,5 @@ private val Folder.graphName: String
         Folder.DRAFTS -> "drafts"
         Folder.SPAM -> "junkemail"
         Folder.TRASH -> "deleteditems"
-        Folder.FOUND, Folder.FOUND_SPAM -> error("Not an Outlook folder")
+        Folder.FOUND, Folder.FOUND_SPAM, Folder.FOUND_TRASH -> error("Not an Outlook folder")
     }

@@ -13,6 +13,7 @@ import fi.sulku.sulkumail.data.model.splitAddresses
 import fi.sulku.sulkumail.data.remote.FolderContents
 import fi.sulku.sulkumail.data.remote.InlineImage
 import fi.sulku.sulkumail.data.remote.MailApi
+import fi.sulku.sulkumail.data.remote.MailApiException
 import fi.sulku.sulkumail.data.remote.MailChanges
 import fi.sulku.sulkumail.data.remote.SearchPage
 import fi.sulku.sulkumail.data.remote.allowSlowDownload
@@ -25,14 +26,18 @@ import fi.sulku.sulkumail.data.remote.htmlToText
 import fi.sulku.sulkumail.data.remote.inlineImageIds
 import fi.sulku.sulkumail.data.remote.mapNotNullParallel
 import fi.sulku.sulkumail.data.remote.nullOn
+import fi.sulku.sulkumail.data.remote.retryWhenBusy
+import fi.sulku.sulkumail.data.remote.toMailApiException
 import fi.sulku.sulkumail.data.remote.valuesOf
 import fi.sulku.sulkumail.data.remote.withInlineImages
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -176,21 +181,65 @@ class GmailApi(private val http: HttpClient) : MailApi {
         return base64Url.decode(file.data.orEmpty())
     }
 
-    override suspend fun setRead(accessToken: String, id: MailId, isRead: Boolean) =
-        setLabel(accessToken, id, UNREAD, !isRead)
+    override suspend fun setRead(accessToken: String, ids: List<MailId>, isRead: Boolean) =
+        setLabel(accessToken, ids, UNREAD, !isRead)
 
-    override suspend fun setStarred(accessToken: String, id: MailId, isStarred: Boolean) =
-        setLabel(accessToken, id, STARRED, isStarred)
+    override suspend fun setStarred(accessToken: String, ids: List<MailId>, isStarred: Boolean) =
+        setLabel(accessToken, ids, STARRED, isStarred)
 
-    override suspend fun moveToTrash(accessToken: String, id: MailId) {
-        http.post("$BASE/messages/${id.value}/trash") { bearerAuth(accessToken) }
+    /** Drafts are changed one by one, because Gmail doesn't promise to change their labels. */
+    override fun groupsOf(mails: List<Mail>): List<List<MailId>> {
+        val (drafts, others) = mails.partition { it.folder == Folder.DRAFTS || Folder.DRAFTS.gmailLabel in it.labels }
+        return others.map { it.id }.chunked(BATCH) + drafts.map { listOf(it.id) }
     }
 
-    private suspend fun setLabel(accessToken: String, id: MailId, label: String, present: Boolean) {
-        http.post("$BASE/messages/${id.value}/modify") {
-            bearerAuth(accessToken)
-            contentType(ContentType.Application.Json)
-            setBody(if (present) GmailLabelChange(addLabelIds = listOf(label)) else GmailLabelChange(removeLabelIds = listOf(label)))
+    /** Trash is a label too, so a group moves there with a label change. */
+    override suspend fun moveToTrash(accessToken: String, ids: List<MailId>) =
+        change(accessToken, ids, GmailLabelChange(ids, addLabelIds = listOf(Folder.TRASH.gmailLabel))) { id ->
+            http.post("$BASE/messages/${id.value}/trash") { bearerAuth(accessToken) }
+        }
+
+    /**
+     * Sends [all] as one request, which Gmail does as a whole or not at all. If it refuses that, which can be because of
+     * a single mail that's gone, the mails are changed with [one] each. So is a mail on its own.
+     */
+    private suspend fun change(
+        accessToken: String,
+        ids: List<MailId>,
+        all: GmailLabelChange,
+        one: suspend (MailId) -> HttpResponse,
+    ): Map<MailId, MailApiException> {
+        if (ids.size == 1) return listOfNotNull(refusal(ids.single(), one)).toMap()
+        val changed = nullOn(HttpStatusCode.BadRequest, HttpStatusCode.NotFound) {
+            retryWhenBusy {
+                http.post("$BASE/messages/batchModify") {
+                    bearerAuth(accessToken)
+                    contentType(ContentType.Application.Json)
+                    setBody(all)
+                }
+            }
+        }
+        if (changed != null) return emptyMap()
+        return ids.mapNotNullParallel(PARALLEL) { id -> refusal(id) { retryWhenBusy { one(it) } } }.toMap()
+    }
+
+    /** Why Gmail refused to [change] the mail, or null if it didn't. */
+    private suspend fun refusal(id: MailId, change: suspend (MailId) -> HttpResponse): Pair<MailId, MailApiException>? = try {
+        val _ = change(id)
+        null
+    } catch (e: ResponseException) {
+        id to e.toMailApiException()
+    }
+
+    private suspend fun setLabel(accessToken: String, ids: List<MailId>, label: String, present: Boolean): Map<MailId, MailApiException> {
+        fun change(ids: List<MailId> = emptyList()) =
+            if (present) GmailLabelChange(ids, addLabelIds = listOf(label)) else GmailLabelChange(ids, removeLabelIds = listOf(label))
+        return change(accessToken, ids, change(ids)) { id ->
+            http.post("$BASE/messages/${id.value}/modify") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(change())
+            }
         }
     }
 
@@ -230,6 +279,9 @@ class GmailApi(private val http: HttpClient) : MailApi {
         /** Concurrent message requests; Gmail rejects too many at once per user. */
         const val PARALLEL = 10
         const val SEARCH_PAGE = 50
+
+        /** The most mails in one label change. */
+        const val BATCH = 1000
     }
 }
 
@@ -240,7 +292,7 @@ private val Folder.gmailLabel: String
         Folder.DRAFTS -> "DRAFT"
         Folder.SPAM -> "SPAM"
         Folder.TRASH -> "TRASH"
-        Folder.FOUND, Folder.FOUND_SPAM -> error("Not a Gmail folder")
+        Folder.FOUND, Folder.FOUND_SPAM, Folder.FOUND_TRASH -> error("Not a Gmail folder")
     }
 
 /** The first text and HTML bodies (multipart/alternative puts both side by side) and the parts that are files. */
