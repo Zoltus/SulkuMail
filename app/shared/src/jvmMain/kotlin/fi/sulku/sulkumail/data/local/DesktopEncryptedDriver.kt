@@ -4,7 +4,6 @@ import androidx.sqlite.SQLiteConnection
 import org.sqlite.SQLiteErrorCode
 import org.sqlite.SQLiteException
 import org.sqlite.mc.SQLiteMCSqlCipherConfig
-import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager
 
@@ -16,8 +15,8 @@ internal class DesktopEncryptedDriver(loadKey: suspend () -> ByteArray) : Encryp
         if (fileName == ":memory:") DriverManager.getConnection("jdbc:sqlite::memory:") else open(fileName, key)
     )
 
-    override fun canRead(file: File, key: ByteArray): Boolean = try {
-        open(file.path, key).use { database ->
+    override fun canRead(fileName: String, key: ByteArray): Boolean = try {
+        open(fileName, key).use { database ->
             database.createStatement().use { it.executeQuery("SELECT count(*) FROM sqlite_schema").next() }
         }
     } catch (e: SQLiteException) {

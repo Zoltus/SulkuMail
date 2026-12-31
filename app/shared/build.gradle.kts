@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.TestExecutable
 import java.util.Properties
 
 plugins {
@@ -34,6 +35,8 @@ kotlin {
             baseName = "Shared"
             isStatic = true
         }
+        // The tests aren't built by Xcode, so they have no SQLCipher. They don't open the database either.
+        iosTarget.binaries.withType<TestExecutable>().configureEach { linkerOpts("-lsqlite3") }
     }
 
     jvm()
@@ -131,7 +134,7 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
-            implementation(libs.sqlite.bundled)
+            implementation(libs.sqlite.framework) // uses the SQLCipher that the Xcode project links into the app
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.java)

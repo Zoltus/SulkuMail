@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		7C41D0A2B95E4F3386D1E0C5 /* SQLCipher in Frameworks */ = {isa = PBXBuildFile; productRef = 3FA97E186C2B4D05A8E4B7F1 /* SQLCipher */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		518EF757CF84E34FCB7D7B83 /* SulkuMail2026.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SulkuMail2026.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -41,6 +45,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7C41D0A2B95E4F3386D1E0C5 /* SQLCipher in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -85,6 +90,7 @@
 			);
 			name = iosApp;
 			packageProductDependencies = (
+				3FA97E186C2B4D05A8E4B7F1 /* SQLCipher */,
 			);
 			productName = iosApp;
 			productReference = 518EF757CF84E34FCB7D7B83 /* SulkuMail2026.app */;
@@ -114,6 +120,9 @@
 			);
 			mainGroup = 671238773642C76DE9262150;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				D85B36F4017A4E92BC6F5A2E /* XCRemoteSwiftPackageReference "SQLCipher.swift" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 7EAF8EBD4562E3D46ED8E337 /* Products */;
 			projectDirPath = "";
@@ -368,6 +377,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		D85B36F4017A4E92BC6F5A2E /* XCRemoteSwiftPackageReference "SQLCipher.swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sqlcipher/SQLCipher.swift";
+			requirement = {
+				kind = exactVersion;
+				version = 4.22.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		3FA97E186C2B4D05A8E4B7F1 /* SQLCipher */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D85B36F4017A4E92BC6F5A2E /* XCRemoteSwiftPackageReference "SQLCipher.swift" */;
+			productName = SQLCipher;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 0F26BD36ACCB671EE2C15129 /* Project object */;
 }
