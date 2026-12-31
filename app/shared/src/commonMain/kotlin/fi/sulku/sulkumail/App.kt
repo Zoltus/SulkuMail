@@ -26,8 +26,10 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import fi.sulku.sulkumail.data.repositories.BackgroundSync
+import fi.sulku.sulkumail.navigation.OpenRequests
 import fi.sulku.sulkumail.navigation.Route
 import fi.sulku.sulkumail.navigation.navigateTo
+import fi.sulku.sulkumail.navigation.open
 import fi.sulku.sulkumail.screens.custom_folder.CustomFolderEditorScreen
 import fi.sulku.sulkumail.screens.mail.MailScreen
 import fi.sulku.sulkumail.screens.mail_editor.MailEditorScreen
@@ -38,6 +40,7 @@ import fi.sulku.sulkumail.screens.start.StartScreen
 import fi.sulku.sulkumail.sidedrawer.SideDrawer
 import fi.sulku.sulkumail.theme.AppTheme
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import org.koin.compose.koinInject
@@ -87,6 +90,14 @@ fun NavigationRoot(
         // Default screen
         Route.Settings
     )
+
+    val openRequests = koinInject<OpenRequests>()
+    LaunchedEffect(backStack) {
+        openRequests.handle { screens ->
+            backStack.open(screens)
+            launch { if (drawerState.isOpen) drawerState.close() }
+        }
+    }
 
     val users by accountsViewModel.users.collectAsState()
     val customFolders by customFoldersViewModel.folders.collectAsState()

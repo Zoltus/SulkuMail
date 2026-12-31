@@ -1,8 +1,10 @@
 package fi.sulku.sulkumail
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -20,6 +22,9 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.repositories.BackgroundSettingsRepository
 import fi.sulku.sulkumail.data.repositories.BackgroundSync
 import fi.sulku.sulkumail.data.repositories.MailRepository
+import fi.sulku.sulkumail.navigation.OpenRequest
+import fi.sulku.sulkumail.navigation.OpenRequests
+import fi.sulku.sulkumail.navigation.openRequestOf
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -30,9 +35,14 @@ import org.koin.compose.koinInject
 import org.koin.mp.KoinPlatform
 import java.awt.Frame
 import java.awt.KeyboardFocusManager
+import java.awt.SystemTray
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** What's chosen in Settings. Everything is off until it's loaded, and where there's no tray. */
 @Composable
@@ -53,15 +63,24 @@ suspend fun canStartInTray(): Boolean =
 fun ApplicationScope.MailTray(settings: BackgroundSettings, onOpen: () -> Unit, onQuit: () -> Unit) {
     if (!settings.hasTrayIcon) return
     val state = rememberTrayState()
-    Tray(AppIcon, state, tooltip = "SulkuMail", onAction = onOpen) {
+    val clicks = remember { TrayClicks() }
+    val openRequests = koinInject<OpenRequests>()
+    Tray(AppIcon, state, tooltip = "SulkuMail", onAction = {
+        clicks.clickedNotification()?.let(openRequests::open)
+        onOpen()
+    }) {
         Item("Open SulkuMail", onClick = onOpen)
         Item("Quit", onClick = onQuit)
+    }
+    DisposableEffect(clicks) { // After Tray, which has added its icon by now.
+        SystemTray.getSystemTray().trayIcons.forEach { it.addMouseListener(clicks) }
+        onDispose {} // The icon goes away at the same time.
     }
     if (settings.notify) {
         val backgroundSync = koinInject<BackgroundSync>()
         val mails = koinInject<MailRepository>()
         LaunchedEffect(settings.notifyMinutes) {
-            state.notifyAbout(backgroundSync.newMail, settings.notifyMinutes.minutes) {
+            state.notifyAbout(backgroundSync.newMail, settings.notifyMinutes.minutes, onTold = clicks::told) {
                 mails.observeMail(it.userId, it.id, it.folder).first()?.isRead == false
             }
         }
@@ -69,10 +88,38 @@ fun ApplicationScope.MailTray(settings: BackgroundSettings, onOpen: () -> Unit, 
 }
 
 /**
+ * What a click on the tray means. Java tells about a click on a notification and a double-click on the icon in the same way,
+ * but only the icon also gets mouse presses. A notification can't be told from an older one: it's taken to be the last.
+ */
+internal class TrayClicks : MouseAdapter() {
+    private var pressed: TimeMark? = null
+    private var lastTold: OpenRequest? = null
+
+    override fun mousePressed(event: MouseEvent) {
+        pressed = TimeSource.Monotonic.markNow()
+    }
+
+    fun told(mails: List<Mail>) {
+        lastTold = openRequestOf(mails)
+    }
+
+    /** What the clicked notification was about, once. Null if it was the icon. */
+    fun clickedNotification(): OpenRequest? {
+        val onIcon = pressed?.let { it.elapsedNow() < 1.seconds } ?: false
+        return if (onIcon) null else lastTold.also { lastTold = null }
+    }
+}
+
+/**
  * Tells about [newMail] that comes while the app isn't in front, at most once in [every]. Mail that has
  * to wait is told about together, except what the user has read or deleted meanwhile.
  */
-internal suspend fun TrayState.notifyAbout(newMail: Flow<List<Mail>>, every: Duration, isUnread: suspend (Mail) -> Boolean) = coroutineScope {
+internal suspend fun TrayState.notifyAbout(
+    newMail: Flow<List<Mail>>,
+    every: Duration,
+    onTold: (List<Mail>) -> Unit = {},
+    isUnread: suspend (Mail) -> Boolean,
+) = coroutineScope {
     val waiting = mutableListOf<Mail>()
     val arrived = Channel<Unit>(Channel.CONFLATED)
     launch {
@@ -88,6 +135,7 @@ internal suspend fun TrayState.notifyAbout(newMail: Flow<List<Mail>>, every: Dur
         waiting.clear()
         val unread = mails.filter { isUnread(it) }
         if (unread.isEmpty() || isInFront()) continue
+        onTold(unread)
         sendNotification(newMailText(unread).let { Notification(it.title, it.message) })
         delay(maxOf(every, 1.seconds)) // The tray loses one that's sent right after another.
     }

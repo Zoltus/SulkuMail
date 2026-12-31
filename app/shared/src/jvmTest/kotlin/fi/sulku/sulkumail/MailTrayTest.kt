@@ -4,6 +4,7 @@ import androidx.compose.ui.window.TrayState
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
 import fi.sulku.sulkumail.data.model.UserId
+import fi.sulku.sulkumail.navigation.OpenRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -13,8 +14,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.awt.Container
+import java.awt.event.MouseEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -72,5 +76,18 @@ class MailTrayTest {
         assertEquals("2 new mails: Bob", nextShown())
         delay(2500.milliseconds)
         assertTrue(shown.tryReceive().isFailure)
+    }
+
+    @Test
+    fun aClickOnTheNotificationOpensItsMailButOneOnTheIconOnlyTheApp() {
+        val bob = mail("Bob <bob@example.com>", "Lunch?")
+        val clicks = TrayClicks()
+        clicks.told(listOf(bob))
+        assertEquals(OpenRequest(bob.userId, bob.id), clicks.clickedNotification())
+        assertNull(clicks.clickedNotification())
+
+        clicks.told(listOf(bob))
+        clicks.mousePressed(MouseEvent(object : Container() {}, MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0, 2, false))
+        assertNull(clicks.clickedNotification())
     }
 }
