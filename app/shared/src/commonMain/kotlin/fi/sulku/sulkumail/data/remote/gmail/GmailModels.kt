@@ -66,3 +66,7 @@ internal class GmailLabelChange(
     val addLabelIds: List<String> = emptyList(),
     val removeLabelIds: List<String> = emptyList(),
 )
+
+/** A whole mail to send, as base64url. */
+@Serializable
+internal class GmailRawMessage(val raw: String)

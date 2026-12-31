@@ -7,6 +7,7 @@ import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.FolderSource
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.OutgoingMail
 import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.syncWindowFor
@@ -19,12 +20,16 @@ import fi.sulku.sulkumail.data.remote.graph.GraphApi
 import fi.sulku.sulkumail.data.remote.receivedSince
 import fi.sulku.sulkumail.data.remote.toMailApiException
 import io.ktor.client.plugins.ResponseException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.io.IOException
 import org.koin.core.annotation.Provided
 import org.koin.core.annotation.Single
+import kotlin.concurrent.Volatile
 import kotlin.time.Instant
 
 /**
@@ -123,6 +128,31 @@ class MailSyncRepository(
     suspend fun moveToTrash(user: User, id: MailId) = withContext(NonCancellable) {
         remote(user) { api, accessToken -> api.moveToTrash(accessToken, id) }
         mails.removeMail(user.id, id)
+
+    /** Whether the mail that's on its way now gets sent. Null when there's none. */
+    @Volatile
+    var sending: Deferred<Boolean>? = null
+        private set
+
+    /** Sends [mail]. When it fails, the message tells if it may have been sent anyway. */
+    suspend fun send(user: User, mail: OutgoingMail) {
+        val isSent = CompletableDeferred<Boolean>().also { sending = it }
+        try {
+            apiOf(user).send(accessTokens.get(user, toSend = true), user, mail)
+            isSent.complete(true)
+        } catch (e: ResponseException) {
+            throw e.toMailApiException()
+        } catch (e: IOException) {
+            throw MailApiException("Can't reach the mail service, so the mail wasn't sent. Check your internet connection.", e)
+        } finally {
+            sending = null
+            isSent.complete(false) // Does nothing if it was sent.
+        }
+    }
+
+    /** Fetches sent mail, if it has been opened before: the first time downloads all of it. */
+    suspend fun refreshSent(user: User) {
+        if (mails.getSyncPoint(user.id, Folder.SENT) != null) sync(user, Folder.SENT)
     }
 
     /**
@@ -146,15 +176,14 @@ class MailSyncRepository(
     }
 
     /** Runs [call] with the account's API and a fresh access token; HTTP errors become [MailApiException]. */
-    private suspend fun <T> remote(user: User, call: suspend (api: MailApi, accessToken: String) -> T): T {
-        val api = when (user.provider) {
-            MailProvider.GOOGLE -> gmail
-            MailProvider.OUTLOOK -> graph
-        }
-        return try {
-            call(api, accessTokens.get(user))
-        } catch (e: ResponseException) {
-            throw e.toMailApiException()
-        }
+    private suspend fun <T> remote(user: User, call: suspend (api: MailApi, accessToken: String) -> T): T = try {
+        call(apiOf(user), accessTokens.get(user))
+    } catch (e: ResponseException) {
+        throw e.toMailApiException()
+    }
+
+    private fun apiOf(user: User): MailApi = when (user.provider) {
+        MailProvider.GOOGLE -> gmail
+        MailProvider.OUTLOOK -> graph
     }
 }

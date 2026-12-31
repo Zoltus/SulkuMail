@@ -70,6 +70,7 @@ fun NavigationRoot(
     accountsViewModel: AccountsViewModel = koinViewModel(),
     customFoldersViewModel: CustomFoldersViewModel = koinViewModel(),
     unreadViewModel: UnreadViewModel = koinViewModel(),
+    mailEditorViewModel: MailEditorViewModel = koinViewModel(), // Here, so it keeps what's written when the editor is closed.
 ) {
     // Only used by the modal drawer on narrow windows; wide windows keep the drawer open.
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -103,6 +104,16 @@ fun NavigationRoot(
     val customFolders by customFoldersViewModel.folders.collectAsState()
     val unread by unreadViewModel.counts.collectAsState()
 
+    LaunchedEffect(mailEditorViewModel) {
+        for (event in mailEditorViewModel.events) when (event) {
+            EditorEvent.CLOSE -> {
+                backStack.removeAll { it == Route.MailEditor }
+                if (backStack.isEmpty()) backStack.add(Route.Settings)
+            }
+            EditorEvent.SHOW -> backStack.navigateTo(Route.MailEditor)
+        }
+    }
+
     SideDrawer(
         backStack = backStack,
         drawerState = drawerState,
@@ -132,7 +143,7 @@ fun NavigationRoot(
                         )
                     }
                     is Route.ManageAccounts -> NavEntry(key) { ManageAccounts(viewModel = accountsViewModel) }
-                    is Route.MailEditor -> NavEntry(key) { MailEditorScreen() }
+                    is Route.MailEditor -> NavEntry(key) { MailEditorScreen(users, mailEditorViewModel) }
                     is Route.MailList -> NavEntry(key) {
                         MailsScreen(
                             route = key,

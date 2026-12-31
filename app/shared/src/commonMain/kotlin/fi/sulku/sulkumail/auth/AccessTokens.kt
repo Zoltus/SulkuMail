@@ -19,8 +19,11 @@ import kotlin.time.Instant
 
 /** Hands out access tokens for signed-in accounts. Each platform registers its own. */
 interface AccessTokens {
-    /** A valid access token for [user], refreshed silently when possible. Throws with a readable message otherwise. */
-    suspend fun get(user: User): String
+    /**
+     * A valid access token for [user], refreshed silently when possible. Throws with a readable message otherwise.
+     * Only one asked for [toSend] can send mail; an account that hasn't allowed that can still be read without it.
+     */
+    suspend fun get(user: User, toSend: Boolean = false): String
 
     /** Forgets the account's credentials on this device, e.g. when it's removed. */
     suspend fun forget(user: User)
@@ -38,7 +41,7 @@ class TokenResponse(
     @SerialName("id_token") val idToken: String? = null,
 )
 
-/** Where and as which client to refresh tokens. [scopes]: Microsoft wants them again on refresh. */
+/** Where and as which client to refresh tokens. [scopes]: all that sign-in asked for; Microsoft wants them again on refresh. */
 class TokenEndpoint(
     val tokenUrl: String,
     val clientId: String,
@@ -58,40 +61,47 @@ abstract class OAuthAccessTokens(
 ) {
     /** Changes wait for a running refresh, which could otherwise store its own token after them. */
     private val lock = Mutex()
-    private val cache = mutableMapOf<UserId, Pair<String, Instant>>()
+    private val cache = mutableMapOf<CacheKey, Pair<String, Instant>>()
+
+    private data class CacheKey(val userId: UserId, val toSend: Boolean)
 
     protected abstract fun endpoint(provider: MailProvider): TokenEndpoint
 
-    suspend fun get(user: User): String =
-        getOrNull(user) ?: error("Sign in to ${user.email} again")
+    suspend fun get(user: User, toSend: Boolean): String =
+        getOrNull(user, toSend) ?: error("Sign in to ${user.email} again")
 
     /** Null when no refresh token is stored for [user], e.g. it was signed in with a platform SDK. */
-    suspend fun getOrNull(user: User): String? = lock.withLock {
-        cache[user.id]?.let { [token, expiresAt] -> if (Clock.System.now() < expiresAt) return token }
+    suspend fun getOrNull(user: User, toSend: Boolean = false): String? = lock.withLock {
+        val needsMore = toSend && user.provider.sendScopes.isNotEmpty()
+        val cacheKey = CacheKey(user.id, needsMore)
+        cache[cacheKey]?.let { [token, expiresAt] -> if (Clock.System.now() < expiresAt) return token }
         val refreshToken = refreshTokens.get(key(user.id), "").ifBlank { return null }
         val tokens = try {
-            refresh(endpoint(user.provider), refreshToken)
+            val endpoint = endpoint(user.provider)
+            // Asking for more than the account has allowed is refused.
+            refresh(endpoint, refreshToken, if (needsMore) endpoint.scopes else endpoint.scopes - user.provider.sendScopes)
         } catch (e: ClientRequestException) {
             // Other errors, like too many requests, don't mean the sign-in is lost.
             if (e.response.status != HttpStatusCode.BadRequest && e.response.status != HttpStatusCode.Unauthorized) throw e
-            // invalid_grant: the refresh token was revoked or expired.
-            throw IllegalStateException("Sign in to ${user.email} again", e)
+            // invalid_grant: the refresh token was revoked or expired, or sending wasn't allowed.
+            val message = if (needsMore) "Add ${user.email} again in Manage accounts to allow sending mail" else "Sign in to ${user.email} again"
+            throw IllegalStateException(message, e)
         }
         // Microsoft rotates refresh tokens; keep the newest one.
         tokens.refreshToken?.let { refreshTokens.put(key(user.id), it) }
         // A minute early, so a request never starts with an almost-expired token.
-        cache[user.id] = tokens.accessToken to Clock.System.now() + (tokens.expiresIn - 60).seconds
+        cache[cacheKey] = tokens.accessToken to Clock.System.now() + (tokens.expiresIn - 60).seconds
         tokens.accessToken
     }
 
     /** Keeps a fresh sign-in's refresh token. The first [get] exchanges it for an access token. */
     suspend fun save(user: User, refreshToken: String?) = lock.withLock {
-        cache.remove(user.id)
+        uncache(user)
         refreshTokens.put(key(user.id), refreshToken ?: error("Sign-in returned no refresh token. Try again."))
     }
 
     suspend fun forget(user: User) = lock.withLock {
-        cache.remove(user.id)
+        uncache(user)
         refreshTokens.delete(key(user.id))
     }
 
@@ -100,14 +110,16 @@ abstract class OAuthAccessTokens(
         refreshTokens.clearAll()
     }
 
+    private fun uncache(user: User) = cache.keys.removeAll { it.userId == user.id }
+
     private fun key(id: UserId) = "refresh_token:${id.value}"
 
-    private suspend fun refresh(endpoint: TokenEndpoint, refreshToken: String): TokenResponse =
+    private suspend fun refresh(endpoint: TokenEndpoint, refreshToken: String, scopes: List<String>): TokenResponse =
         http.submitForm(endpoint.tokenUrl, parameters {
             append("client_id", endpoint.clientId)
             endpoint.clientSecret?.let { append("client_secret", it) }
             append("grant_type", "refresh_token")
             append("refresh_token", refreshToken)
-            if (endpoint.scopes.isNotEmpty()) append("scope", endpoint.scopes.joinToString(" "))
+            if (scopes.isNotEmpty()) append("scope", scopes.joinToString(" "))
         }).body()
 }

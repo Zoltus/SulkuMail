@@ -8,6 +8,8 @@ enum class MailProvider(
     val description: String,
     /** Mail API access. */
     val scopes: List<String>,
+    /** Also needed to send mail. Accounts added before the app could send haven't allowed these. */
+    val sendScopes: List<String> = emptyList(),
     /** The OAuth pages for sign-in in a browser, and for refreshing its tokens. */
     val authorizeUrl: String,
     val tokenUrl: String,
@@ -21,12 +23,13 @@ enum class MailProvider(
     OUTLOOK(
         "Outlook", "Outlook, Hotmail, Live, MSN",
         scopes = listOf("https://graph.microsoft.com/User.Read", "https://graph.microsoft.com/Mail.ReadWrite"),
+        sendScopes = listOf("https://graph.microsoft.com/Mail.Send"),
         authorizeUrl = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
         tokenUrl = "https://login.microsoftonline.com/common/oauth2/v2.0/token",
     );
 
-    /** What a browser sign-in asks for: who the user is, and [scopes]. */
-    val signInScopes: List<String> get() = listOf("openid", "email", "profile") + scopes
+    /** What a browser sign-in asks for: who the user is, [scopes] and [sendScopes]. */
+    val signInScopes: List<String> get() = listOf("openid", "email", "profile") + scopes + sendScopes
 }
 
 interface AuthProvider {

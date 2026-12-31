@@ -5,6 +5,8 @@ import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.OutgoingMail
+import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.quoteTerm
 import fi.sulku.sulkumail.data.model.splitAddresses
@@ -216,6 +218,8 @@ class GmailApi(private val http: HttpClient) : MailApi {
             folder = folder,
         )
     }
+
+    override suspend fun send(accessToken: String, user: User, mail: OutgoingMail) = http.sendWithGmail(accessToken, user, mail)
 
     private companion object {
         const val BASE = "https://gmail.googleapis.com/gmail/v1/users/me"

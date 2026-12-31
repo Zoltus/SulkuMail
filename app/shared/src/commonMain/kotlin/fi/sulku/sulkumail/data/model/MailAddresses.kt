@@ -1,7 +1,7 @@
 package fi.sulku.sulkumail.data.model
 
-/** Splits an address header (`To`, `Cc`) at commas that aren't inside quotes or `<...>`. */
-fun splitAddresses(header: String?): List<String> {
+/** Splits an address header (`To`, `Cc`) at commas, or other [separators], that aren't inside quotes or `<...>`. */
+fun splitAddresses(header: String?, separators: String = ","): List<String> {
     if (header.isNullOrBlank()) return emptyList()
     val result = mutableListOf<String>()
     val current = StringBuilder()
@@ -12,7 +12,7 @@ fun splitAddresses(header: String?): List<String> {
             '"' -> { inQuotes = !inQuotes; current.append(c) }
             '<' if !inQuotes -> { inAngle = true; current.append(c) }
             '>' if !inQuotes -> { inAngle = false; current.append(c) }
-            ',' if !inQuotes && !inAngle -> { result += current.toString().trim(); current.clear() }
+            in separators if !inQuotes && !inAngle -> { result += current.toString().trim(); current.clear() }
             else -> current.append(c)
         }
     }
@@ -29,6 +29,44 @@ fun emailOf(address: String): String {
     val bare = withoutCommentsAtEnd(address)
     return (if (bare.endsWith('>')) bare.dropLast(1).substringAfterLast('<').trim() else bare).ifEmpty { address.trim() }
 }
+
+/** An address to send to. */
+data class MailAddress(val email: String, val name: String = "") {
+    init {
+        // Also keeps line breaks out, which could add headers of their own to a mail.
+        require(emailPattern.matches(email)) { "Not a mail address: $email" }
+    }
+}
+
+/** Plain ASCII, as other characters need mail servers that are still rare. */
+private val emailPattern = Regex("""[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+""")
+
+/** What was typed as recipients: the [addresses], and the parts that aren't one. */
+class Recipients(val addresses: List<MailAddress>, val invalid: List<String>)
+
+/** Reads `Name <email>` and bare addresses, separated by commas, semicolons or line breaks. */
+fun parseRecipients(text: String): Recipients {
+    val parsed = splitAddresses(text, separators = ",;\n").map { it to mailAddressOf(it) }
+    return Recipients(
+        addresses = parsed.mapNotNull { it.second }.distinctBy { it.email.lowercase() },
+        invalid = parsed.filter { it.second == null }.map { it.first },
+    )
+}
+
+private fun mailAddressOf(text: String): MailAddress? {
+    if (text.length > MAX_LENGTH) return null // Something else was pasted.
+    val email = emailOf(text)
+    if (!emailPattern.matches(email)) return null
+    val name = withoutCommentsAtEnd(text).substringBeforeLast('<', "").trim()
+    val quoted = quotedName.matchEntire(name)
+    // A forgotten comma or quote can put another address in the name; that one mustn't be left out silently.
+    if (quoted == null && name != email && name.any { it in "@<>\"" }) return null
+    return MailAddress(email, quoted?.groupValues?.get(1)?.replace(escaped, "$1") ?: name)
+}
+
+private const val MAX_LENGTH = 1000
+private val quotedName = Regex("""(?s)"([^"\\]*(?:\\.[^"\\]*)*)"""")
+private val escaped = Regex("""(?s)\\(.)""")
 
 /** What to show for an address: the display name of `"Name" <email>`, else the email. */
 fun displayNameOf(address: String): String {

@@ -18,9 +18,9 @@ internal class AndroidAccessTokens(
     private val outlook: AndroidOutlookAuthProvider,
 ) : AccessTokens {
 
-    override suspend fun get(user: User): String = when (user.provider) {
-        MailProvider.GOOGLE -> browser.getOrNull(user) ?: google.accessToken(user)
-        MailProvider.OUTLOOK -> outlook.accessToken(user)
+    override suspend fun get(user: User, toSend: Boolean): String = when (user.provider) {
+        MailProvider.GOOGLE -> browser.getOrNull(user, toSend) ?: google.accessToken(user)
+        MailProvider.OUTLOOK -> outlook.accessToken(user, toSend)
     }
 
     override suspend fun forget(user: User) {

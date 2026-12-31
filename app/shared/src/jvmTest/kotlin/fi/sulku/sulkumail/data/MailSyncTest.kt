@@ -49,7 +49,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class MailSyncTest {
     private val server = FakeMailServer()
     private val tokens = object : AccessTokens {
-        override suspend fun get(user: User) = "token"
+        override suspend fun get(user: User, toSend: Boolean) = "token"
         override suspend fun forget(user: User) = Unit
         override suspend fun forgetAll() = Unit
     }

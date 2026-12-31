@@ -39,21 +39,22 @@ internal class AndroidOutlookAuthProvider(private val context: Context) : AuthPr
     }
 
     override suspend fun signIn(): User? = try {
-        val result = acquireInteractive(app(), account = null)
+        val result = acquireInteractive(app(), account = null, provider.scopes + provider.sendScopes)
         result.account.toUser() ?: error("Microsoft sign-in returned no ID token")
     } catch (e: SignInCancelled) {
         null
     }
 
     /** MSAL refreshes silently; its sign-in UI shows only when Microsoft requires it. */
-    suspend fun accessToken(user: User): String {
+    suspend fun accessToken(user: User, toSend: Boolean): String {
         val app = app()
+        val scopes = if (toSend) provider.scopes + provider.sendScopes else provider.scopes
         val account = findAccount(app, user) ?: error("Sign in to ${user.email} again")
         return try {
-            acquireSilent(app, account).accessToken
+            acquireSilent(app, account, scopes).accessToken
         } catch (e: MsalUiRequiredException) {
             try {
-                acquireInteractive(app, account).accessToken
+                acquireInteractive(app, account, scopes).accessToken
             } catch (e: SignInCancelled) {
                 error("Sign in to ${user.email} again")
             }
@@ -102,13 +103,17 @@ internal class AndroidOutlookAuthProvider(private val context: Context) : AuthPr
         }
 
     /** Throws [MsalUiRequiredException] as-is, so the caller can fall back to the sign-in UI. */
-    private suspend fun acquireSilent(app: IMultipleAccountPublicClientApplication, account: IAccount): IAuthenticationResult =
+    private suspend fun acquireSilent(
+        app: IMultipleAccountPublicClientApplication,
+        account: IAccount,
+        scopes: List<String>,
+    ): IAuthenticationResult =
         suspendCancellableCoroutine { cont ->
             app.acquireTokenSilentAsync(
                 AcquireTokenSilentParameters.Builder()
                     .forAccount(account)
                     .fromAuthority(account.authority)
-                    .withScopes(provider.scopes)
+                    .withScopes(scopes)
                     .withCallback(object : SilentAuthenticationCallback {
                         override fun onSuccess(result: IAuthenticationResult) = cont.resume(result)
                         override fun onError(exception: MsalException) = cont.resumeWithException(
@@ -148,13 +153,17 @@ internal class AndroidOutlookAuthProvider(private val context: Context) : AuthPr
     }
 
     /** [account] null: pick an account (sign-in). Otherwise: sign that account in again. */
-    private suspend fun acquireInteractive(app: IMultipleAccountPublicClientApplication, account: IAccount?): IAuthenticationResult {
+    private suspend fun acquireInteractive(
+        app: IMultipleAccountPublicClientApplication,
+        account: IAccount?,
+        scopes: List<String>,
+    ): IAuthenticationResult {
         val activity = SignInActivity.require()
         return suspendCancellableCoroutine { cont ->
             app.acquireToken(
                 AcquireTokenParameters.Builder()
                     .startAuthorizationFromActivity(activity)
-                    .withScopes(provider.scopes)
+                    .withScopes(scopes)
                     .apply { if (account != null) forAccount(account) else withPrompt(Prompt.SELECT_ACCOUNT) }
                     .withCallback(object : AuthenticationCallback {
                         override fun onSuccess(result: IAuthenticationResult) = cont.resume(result)

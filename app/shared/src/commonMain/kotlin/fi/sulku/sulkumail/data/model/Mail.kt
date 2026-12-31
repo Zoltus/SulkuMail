@@ -54,4 +54,6 @@ data class Mail(
 ) {
     /** It may only look like it's from [sender], so what the user allows that sender doesn't apply. */
     val mayBeFake: Boolean get() = folder == Folder.SPAM || folder == Folder.FOUND_SPAM || senderCheckFailed
+
+    val isInTrash: Boolean get() = folder == Folder.TRASH || folder == Folder.FOUND_TRASH
 }

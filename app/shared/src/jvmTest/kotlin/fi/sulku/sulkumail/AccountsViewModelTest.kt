@@ -22,7 +22,7 @@ class AccountsViewModelTest {
     private class FakeTokens : AccessTokens {
         var failure: Exception? = null
         val forgotAll = CompletableDeferred<Unit>()
-        override suspend fun get(user: User) = "token"
+        override suspend fun get(user: User, toSend: Boolean) = "token"
         override suspend fun forget(user: User) { failure?.let { throw it } }
         override suspend fun forgetAll() { forgotAll.complete(Unit) }
     }

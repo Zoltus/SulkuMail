@@ -59,6 +59,9 @@ private val BackgroundSettings.hasTrayIcon get() = notify || keepRunning
 suspend fun canStartInTray(): Boolean =
     isTraySupported && KoinPlatform.getKoin().get<BackgroundSettingsRepository>().settings.first().hasTrayIcon
 
+/** Waits for a mail that's being sent. False if sending it failed, so the user should see it before the app closes. */
+suspend fun waitForSending(): Boolean = KoinPlatform.getKoin().get<MailSyncRepository>().sending?.await() ?: true
+
 /** The tray icon and the notifications, as chosen in [settings]. */
 @Composable
 fun ApplicationScope.MailTray(settings: BackgroundSettings, onOpen: () -> Unit, onQuit: () -> Unit) {

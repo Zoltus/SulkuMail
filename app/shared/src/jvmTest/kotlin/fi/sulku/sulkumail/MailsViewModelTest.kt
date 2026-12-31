@@ -29,7 +29,7 @@ import kotlin.test.assertTrue
 
 class MailsViewModelTest {
     private object Offline : AccessTokens {
-        override suspend fun get(user: User): String = error("Offline")
+        override suspend fun get(user: User, toSend: Boolean): String = error("Offline")
         override suspend fun forget(user: User) = Unit
         override suspend fun forgetAll() = Unit
     }

@@ -4,6 +4,8 @@ import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.OutgoingMail
+import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -81,8 +83,11 @@ interface MailApi {
 
     suspend fun setStarred(accessToken: String, id: MailId, isStarred: Boolean)
 
-    /** Moves the mail to the provider's trash; it isn't deleted permanently. */
-    suspend fun moveToTrash(accessToken: String, id: MailId)
+    /** Like [setRead]. Moves the mails to the provider's trash; they aren't deleted permanently. */
+    suspend fun moveToTrash(accessToken: String, ids: List<MailId>): Map<MailId, MailApiException>
+
+    /** Sends [mail] from [user]'s account, which also keeps it in sent mail. Never tries twice: see [sendOnce]. */
+    suspend fun send(accessToken: String, user: User, mail: OutgoingMail)
 }
 
 /** A mail header, as both services send it. */
@@ -142,22 +147,23 @@ internal suspend fun retryWhenBusy(request: suspend () -> HttpResponse): HttpRes
 private const val MAX_RETRIES = 3
 
 /** Gmail answers either 429 or a 403 whose reason is `rateLimitExceeded` or `userRateLimitExceeded`. */
-private suspend fun ResponseException.isRateLimit(): Boolean = when (response.status) {
+internal suspend fun ResponseException.isRateLimit(): Boolean = when (response.status) {
     HttpStatusCode.TooManyRequests -> true
     HttpStatusCode.Forbidden -> response.bodyAsText().contains("rateLimitExceeded", ignoreCase = true)
     else -> false
 }
 
-/** A mail request failed. [message] is meant for the user. */
-class MailApiException(message: String, cause: Throwable? = null) : Exception(message, cause)
+/** A mail request failed. [message] is meant for the user. [mayBeSent]: the mail to send may be on its way anyway. */
+class MailApiException(message: String, cause: Throwable? = null, val mayBeSent: Boolean = false) : Exception(message, cause)
 
-internal suspend fun ResponseException.toMailApiException() = MailApiException(
-    message = if (isRateLimit()) "Too many requests. Try again in a moment." else when (val status = response.status.value) {
-        401 -> "Your session has expired. Remove the account and add it again."
-        403 -> "Mail access was not granted. Add the account again and allow access to your mail."
-        404 -> "This mail is no longer on the server."
-        in 500..599 -> "The mail service is having problems ($status). Try again later."
-        else -> "Mail request failed ($status)"
-    },
-    cause = this,
-)
+internal suspend fun ResponseException.toMailApiException() =
+    MailApiException(statusText(if (isRateLimit()) 429 else response.status.value), cause = this)
+
+internal fun statusText(status: Int): String = when (status) {
+    401 -> "Your session has expired. Remove the account and add it again."
+    403 -> "Mail access was not granted. Add the account again and allow access to your mail."
+    404 -> "This mail is no longer on the server."
+    429 -> "Too many requests. Try again in a moment."
+    in 500..599 -> "The mail service is having problems ($status). Try again later."
+    else -> "Mail request failed ($status)"
+}

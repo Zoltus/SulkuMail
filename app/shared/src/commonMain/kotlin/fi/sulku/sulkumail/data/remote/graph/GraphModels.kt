@@ -87,3 +87,37 @@ internal class GraphChangedId(val sourceId: String, val targetId: String? = null
 
 @Serializable
 internal class GraphMove(val destinationId: String)
+
+@Serializable
+internal class GraphSendMail(val message: GraphNewMessage)
+
+/** Without default values, which would be left out of the request. */
+@Serializable
+internal class GraphNewMessage(
+    val subject: String,
+    val body: GraphBody,
+    val toRecipients: List<GraphRecipient>,
+    val ccRecipients: List<GraphRecipient>,
+    val bccRecipients: List<GraphRecipient>,
+    val attachments: List<GraphNewAttachment>,
+)
+
+@Serializable
+internal class GraphNewAttachment(
+    @SerialName("@odata.type") val type: String,
+    val name: String,
+    val contentType: String,
+    val contentBytes: String,
+)
+
+@Serializable
+internal class GraphDraft(val id: String)
+
+@Serializable
+internal class GraphNewUpload(@SerialName("AttachmentItem") val item: GraphUploadItem)
+
+@Serializable
+internal class GraphUploadItem(val attachmentType: String, val name: String, val size: Long, val contentType: String)
+
+@Serializable
+internal class GraphUploadSession(val uploadUrl: String)
