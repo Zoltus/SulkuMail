@@ -36,7 +36,7 @@ graalvm = "25.6.5.1" # builds the desktop app into a normal Windows program, see
 feather-icons = "1.1.1"
 filekit = "0.17.1"
 sqlite = "2.7.1"
-sqlcipher-android = "4.22.0" # encrypted database on Android
+sqlcipher-android = "4.22.0" # encrypted database on Android. iOS gets the same from the Swift package in app/iosApp/iosApp.xcodeproj
 sqlite-jdbc-crypt = "3.53.4.0" # encrypted database on desktop
 buildConfig = "6.1.2"
 
@@ -91,7 +91,7 @@ navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui",
 # Room (shared)
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+sqlite-framework = { module = "androidx.sqlite:sqlite-framework", version.ref = "sqlite" }
 sqlcipher-android = { module = "net.zetetic:sqlcipher-android", version.ref = "sqlcipher-android" }
 sqlite-jdbc-crypt = { module = "io.github.willena:sqlite-jdbc", version.ref = "sqlite-jdbc-crypt" }
 
