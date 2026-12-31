@@ -22,6 +22,7 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.repositories.BackgroundSettingsRepository
 import fi.sulku.sulkumail.data.repositories.BackgroundSync
 import fi.sulku.sulkumail.data.repositories.MailRepository
+import fi.sulku.sulkumail.data.repositories.MailSyncRepository
 import fi.sulku.sulkumail.navigation.OpenRequest
 import fi.sulku.sulkumail.navigation.OpenRequests
 import fi.sulku.sulkumail.navigation.openRequestOf

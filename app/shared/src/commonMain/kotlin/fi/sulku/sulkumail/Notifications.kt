@@ -24,9 +24,9 @@ internal expect fun DesktopSettings(settings: BackgroundSettings, update: ((Back
 
 internal class NewMailText(val title: String, val message: String)
 
-/** The sender and subject of one mail, or how many there are and from whom. */
-internal fun newMailText(mails: List<Mail>): NewMailText {
+/** The sender and subject of one mail, or how many there are and from whom. [areRest]: others have their own notifications. */
+internal fun newMailText(mails: List<Mail>, areRest: Boolean = false): NewMailText {
     val senders = mails.map { displayNameOf(it.sender) }.distinct().joinToString()
     return mails.singleOrNull()?.let { NewMailText(senders, it.subject.ifBlank { "(no subject)" }) }
-        ?: NewMailText("${mails.size} new mails", senders)
+        ?: NewMailText("${mails.size} ${if (areRest) "more" else "new"} mails", senders)
 }

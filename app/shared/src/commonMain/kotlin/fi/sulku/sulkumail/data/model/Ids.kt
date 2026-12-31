@@ -12,3 +12,6 @@ value class UserId(val value: String)
 @Serializable
 @JvmInline
 value class MailId(val value: String)
+
+/** One mail among all accounts. */
+data class MailKey(val userId: UserId, val id: MailId)

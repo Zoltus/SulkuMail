@@ -8,6 +8,7 @@ import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailFilter
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.MailKey
 import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.UnreadCount
 import fi.sulku.sulkumail.data.model.UserId
@@ -32,6 +33,12 @@ interface MailRepository {
 
     /** The cached unread mail of every account. */
     fun observeUnreadCounts(): Flow<List<UnreadCount>>
+
+    /** Those of [mails] that are cached as unread in their account's inbox. */
+    suspend fun unreadInInbox(mails: Collection<MailKey>): Set<MailKey>
+
+    /** Emits at the start and after every change to the cached mail. */
+    fun observeChanges(): Flow<Unit>
 
     suspend fun cachedIds(userId: UserId, folder: Folder): Set<MailId>
 
@@ -80,6 +87,11 @@ class RoomMailRepository(private val mailDao: MailDao) : MailRepository {
     override suspend fun clearFound() = mailDao.deleteFolders(Folder.entries - Folder.real)
 
     override fun observeUnreadCounts(): Flow<List<UnreadCount>> = mailDao.observeUnreadCounts()
+
+    override suspend fun unreadInInbox(mails: Collection<MailKey>): Set<MailKey> =
+        mailDao.getUnreadInInbox(mails.map { it.userId }.distinct(), mails.map { it.id }).toSet()
+
+    override fun observeChanges(): Flow<Unit> = mailDao.observeChanges().map {}
 
     override suspend fun cachedIds(userId: UserId, folder: Folder): Set<MailId> = mailDao.getIds(userId, folder).toSet()
 

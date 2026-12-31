@@ -39,7 +39,7 @@ class BackgroundSync(
      * Fetches every account's inbox once, for when a phone wakes the closed app. Hands each account's new
      * unread mail to [tell] right away, as the phone may stop this while a slow account is still loading.
      */
-    suspend fun fetchInboxes(tell: (List<Mail>) -> Unit) = coroutineScope {
+    suspend fun fetchInboxes(tell: suspend (List<Mail>) -> Unit) = coroutineScope {
         users.observeUsers().first().forEach { user ->
             launch { fetch(user, Folder.INBOX).let { if (it.isNotEmpty()) tell(it) } }
         }

@@ -10,6 +10,7 @@ import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Folder
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.MailKey
 import fi.sulku.sulkumail.data.model.SyncPoint
 import fi.sulku.sulkumail.data.model.UnreadCount
 import fi.sulku.sulkumail.data.model.UserId
@@ -42,6 +43,14 @@ interface MailDao {
             "GROUP BY userId, folders"
     )
     fun observeUnreadCounts(): Flow<List<UnreadCount>>
+
+    /** Those of [ids] that are unread in the inbox. Also finds another account's mail with the same ID, if it's one of [userIds]. */
+    @Query("SELECT userId, id FROM mails WHERE isRead = 0 AND userId IN (:userIds) AND id IN (:ids) AND folder = 'INBOX'")
+    suspend fun getUnreadInInbox(userIds: Collection<UserId>, ids: Collection<MailId>): List<MailKey>
+
+    /** Room asks again after every change to the mails, and this asks as little as possible. */
+    @Query("SELECT 0 FROM mails LIMIT 1")
+    fun observeChanges(): Flow<Int?>
 
     @Query("DELETE FROM mails WHERE folder IN (:folders)")
     suspend fun deleteFolders(folders: Collection<Folder>)
