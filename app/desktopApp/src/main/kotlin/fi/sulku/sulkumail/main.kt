@@ -4,6 +4,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.window.Window
@@ -16,6 +17,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 fun main(args: Array<String>) {
@@ -46,9 +48,11 @@ fun main(args: Array<String>) {
                 windowMemory.save(windowState)
             }
         }
+        val scope = rememberCoroutineScope()
         fun quit() {
             windowMemory.save(windowState)
-            exitApplication()
+            isOpen = false
+            scope.launch { if (waitForSending()) exitApplication() else isOpen = true }
         }
         MailTray(settings, onOpen = { openRequests.trySend(Unit) }, onQuit = ::quit)
         Window(

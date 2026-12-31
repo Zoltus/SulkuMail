@@ -5,6 +5,8 @@ import fi.sulku.sulkumail.data.model.Attachment
 import fi.sulku.sulkumail.data.model.Mail
 import fi.sulku.sulkumail.data.model.MailContent
 import fi.sulku.sulkumail.data.model.MailId
+import fi.sulku.sulkumail.data.model.OutgoingMail
+import fi.sulku.sulkumail.data.model.User
 import fi.sulku.sulkumail.data.model.UserId
 import fi.sulku.sulkumail.data.model.quoteTerm
 import fi.sulku.sulkumail.data.remote.FolderContents
@@ -42,7 +44,7 @@ import org.koin.core.annotation.Single
 import kotlin.io.encoding.Base64
 import kotlin.time.Instant
 
-/** Microsoft Graph v1.0 mail. Needs `Mail.ReadWrite`. */
+/** Microsoft Graph v1.0 mail. Needs `Mail.ReadWrite`, and `Mail.Send` to send. */
 @Single
 class GraphApi(private val http: HttpClient) : MailApi {
     /**
@@ -252,6 +254,8 @@ class GraphApi(private val http: HttpClient) : MailApi {
         val name = emailAddress.name
         return if (name.isNullOrBlank() || name == address) address else "\"${name.filterNot { it == '"' || it == '\\' }}\" <$address>"
     }
+
+    override suspend fun send(accessToken: String, user: User, mail: OutgoingMail) = http.sendWithGraph(accessToken, mail)
 
     private companion object {
         const val BASE = "https://graph.microsoft.com/v1.0/me"
