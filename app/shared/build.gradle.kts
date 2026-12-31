@@ -169,6 +169,7 @@ buildConfig {
     buildConfigField("MICROSOFT_CLIENT_ID", localProperty("sulkumail.microsoft.clientId"))
     buildConfigField("GOOGLE_WEB_CLIENT_ID", localProperty("sulkumail.google.webClientId"))
     buildConfigField("GOOGLE_ANDROID_CLIENT_ID", localProperty("sulkumail.google.androidClientId"))
+    buildConfigField("GOOGLE_IOS_CLIENT_ID", localProperty("sulkumail.google.iosClientId"))
     buildConfigField("MICROSOFT_ANDROID_SIGNATURE_HASH", localProperty("sulkumail.microsoft.androidSignatureHash"))
 }
 

@@ -12,10 +12,16 @@ sulkumail.google.webClientId=
 # "Android" OAuth client ID (package + SHA-1, with Advanced settings -> "Enable custom URI scheme" on).
 # Used by Android "any Google account" browser sign-in.
 sulkumail.google.androidClientId=
+# "iOS" OAuth client ID, for the app's bundle ID (see below). Used by iOS sign-in. It has no secret, and its redirect
+# (the client ID backwards) needs no setup.
+sulkumail.google.iosClientId=
+# The bundle ID is PRODUCT_BUNDLE_IDENTIFIER in app/iosApp/Configuration/Config.xcconfig, which ends with your TEAM_ID:
+# with TEAM_ID=ABCDE12345 it's fi.sulku.sulkumail.SulkuMail2026ABCDE12345. Changing TEAM_ID changes the redirect below.
 
 # --- Microsoft (entra.microsoft.com -> App registrations) ---
 # Application (client) ID. Account types: any Entra ID tenant + personal Microsoft accounts.
-# Redirect URIs: Mobile and desktop -> http://localhost, Android -> package + hash below, iOS -> bundle ID.
+# Redirect URIs: Mobile and desktop -> http://localhost, Android -> package + hash below.
+# For iOS also Mobile and desktop -> msauth.<bundle ID>://auth, with the bundle ID exactly as in Xcode, capitals too.
 sulkumail.microsoft.clientId=
 # Base64 SHA-1 of your Android signing certificate (MSAL redirect URI), not URL-encoded. Debug keystore:
 # keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore -storepass android | openssl sha1 -binary | openssl base64
