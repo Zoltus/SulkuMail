@@ -40,6 +40,7 @@ import compose.icons.feathericons.AlertOctagon
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.ChevronUp
 import compose.icons.feathericons.Edit
+import compose.icons.feathericons.Edit2
 import compose.icons.feathericons.FileText
 import compose.icons.feathericons.Inbox
 import compose.icons.feathericons.Layers
@@ -50,6 +51,7 @@ import compose.icons.feathericons.Settings
 import compose.icons.feathericons.Trash2
 import compose.icons.feathericons.Users
 import fi.sulku.sulkumail.components.CoverWebView
+import fi.sulku.sulkumail.components.RightClickMenu
 import fi.sulku.sulkumail.auth.MailProvider
 import fi.sulku.sulkumail.data.model.CustomFolder
 import fi.sulku.sulkumail.data.model.Folder
@@ -153,7 +155,15 @@ private fun ColumnScope.DrawerContent(
             key(folder.id) {
                 val route = Route.CustomFolderRoute(folder.id)
                 val count = unread.countIn(folder.sourcesIn(users))
-                DrawerItem(folder.name, FeatherIcons.Layers, selected = current == route, count) { onNavigate(route) }
+                RightClickMenu(items = { close ->
+                    DropdownMenuItem(
+                        text = { Text("Edit folder") },
+                        leadingIcon = { Icon(FeatherIcons.Edit2, contentDescription = null, Modifier.size(18.dp)) },
+                        onClick = { close(); onNavigate(Route.CustomFolderEditor(folder.id)) },
+                    )
+                }) {
+                    DrawerItem(folder.name, FeatherIcons.Layers, selected = current == route, count) { onNavigate(route) }
+                }
             }
         }
         if (customFolders.isNotEmpty() && users.isNotEmpty()) {
